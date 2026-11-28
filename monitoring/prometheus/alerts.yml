@@ -1,0 +1,46 @@
+# Reglas de alerta de la API de churn (Clase 15).
+# Cada alerta dice que pasa y que hacer: una alerta sin accion es ruido.
+# Los "for" son cortos (1-2 min) para poder mostrarlas en el video;
+# en un servicio real se usarian ventanas mas largas (ej. 10m).
+groups:
+  - name: ml-api.rules
+    rules:
+      # el servicio esta caido: Prometheus no puede leer /metrics
+      - alert: ApiDown
+        expr: up{job="ml-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "La API de churn no responde"
+          description: "Revisar docker compose ps y docker compose logs api."
+
+      # las predicciones se pusieron lentas
+      - alert: HighPredictionLatency
+        expr: histogram_quantile(0.95, rate(ml_prediction_latency_seconds_bucket[5m])) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia p95 de /predict mayor a 0.5 s"
+          description: "Revisar uso de CPU del contenedor y los duration_ms en los logs."
+
+      # la API esta fallando por dentro (errores 5xx)
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "La API esta devolviendo errores 5xx"
+          description: "Buscar el request_id del error en los logs; un 503 suele ser falta de modelo."
+
+      # llegan muchos JSON invalidos: puede ser un cliente roto o datos que cambiaron
+      - alert: ManyInvalidRequests
+        expr: sum(rate(http_requests_total{endpoint="/predict", status="422"}[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Muchas requests invalidas (422) en /predict"
+          description: "Revisar en los logs que campos fallan y avisar a quien envia los datos."

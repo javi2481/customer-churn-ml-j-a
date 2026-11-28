@@ -11,7 +11,7 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 # logs en formato clave=valor para poder buscarlos facil
 logging.basicConfig(
@@ -27,14 +27,40 @@ PREDICTIONS = Counter(
     "Predicciones hechas por la API",
     ["model_version", "prediction"],
 )
+# buckets mas finos que los de fabrica: una prediccion tarda ~10 ms
+# y con buckets 10ms/25ms el p95 sale muy impreciso
+BUCKETS_LATENCIA = (0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.1, 0.25, 0.5, 1, 2.5)
 LATENCY = Histogram(
     "ml_prediction_latency_seconds",
     "Cuanto tarda /predict en responder",
+    buckets=BUCKETS_LATENCIA,
 )
 HTTP_REQUESTS = Counter(
     "http_requests_total",
     "Requests recibidos por endpoint y status",
     ["endpoint", "status"],
+)
+HTTP_LATENCY = Histogram(
+    "http_request_duration_seconds",
+    "Cuanto tarda cada endpoint en responder",
+    ["endpoint"],
+    buckets=BUCKETS_LATENCIA,
+)
+IN_PROGRESS = Gauge(
+    "http_requests_in_progress",
+    "Requests que la API esta atendiendo ahora mismo",
+)
+# distribucion de scores (Clase 15): si se corre mucho puede ser drift
+PROBABILITY = Histogram(
+    "ml_prediction_probability",
+    "Probabilidad de churn que devuelve el modelo",
+    buckets=(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
+)
+# vale 1 para la version cargada: asi Grafana muestra que modelo esta en produccion
+MODEL_INFO = Gauge(
+    "ml_model_info",
+    "Version del modelo cargado en la API",
+    ["model_version"],
 )
 
 # rutas que contamos con su nombre; el resto va como "otro"
@@ -56,6 +82,7 @@ async def log_requests(request: Request, call_next):
     # lo guardamos para que /predict lo use en su propio log
     request.state.request_id = request_id
     inicio = time.perf_counter()
+    IN_PROGRESS.inc()
 
     try:
         response = await call_next(request)
@@ -67,10 +94,14 @@ async def log_requests(request: Request, call_next):
         )
         HTTP_REQUESTS.labels(endpoint=endpoint, status="500").inc()
         raise
+    finally:
+        # se resta siempre, haya salido bien o con error
+        IN_PROGRESS.dec()
 
     duracion = time.perf_counter() - inicio
     duracion_ms = duracion * 1000
     HTTP_REQUESTS.labels(endpoint=endpoint, status=str(response.status_code)).inc()
+    HTTP_LATENCY.labels(endpoint=endpoint).observe(duracion)
     # solo predicciones que salieron bien: un 422 tarda casi nada y bajaria el p95
     if endpoint == "/predict" and response.status_code == 200:
         LATENCY.observe(duracion)
@@ -96,6 +127,13 @@ def log_prediction(request: Request, resultado: dict):
         model_version=resultado["model_version"],
         prediction=resultado["prediction"],
     ).inc()
+    PROBABILITY.observe(resultado["probability"])
+
+
+# Esta funcion sirve para dejar en el log y en las metricas que version de modelo arranco
+def log_startup(model_version: str):
+    logger.info("startup ok model_version=%s", model_version)
+    MODEL_INFO.labels(model_version=model_version).set(1)
 
 
 # Esta funcion sirve para devolver las metricas en el formato que lee Prometheus

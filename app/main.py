@@ -9,13 +9,13 @@ Swagger queda en /docs
 
 from fastapi import FastAPI, HTTPException, Request
 
-from app.observability import log_prediction, logger, setup_observability
+from app.observability import log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
 from src.inference.predict import get_model, get_model_version, predict_churn
 
 # version de la API (la del modelo se informa en /health y /predict)
 app = FastAPI(title="Customer Churn API", version="1.0")
-# logs con request_id (ver app/observability.py)
+# logs con request_id y metricas en /metrics (ver app/observability.py)
 setup_observability(app)
 
 
@@ -24,7 +24,7 @@ setup_observability(app)
 def startup():
     # si no esta el joblib o su version, mejor fallar al arrancar
     get_model()
-    logger.info("startup ok model_version=%s", get_model_version())
+    log_startup(get_model_version())
 
 
 # Esta funcion sirve para avisar si el servicio esta arriba y que version de modelo cargo

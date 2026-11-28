@@ -1,0 +1,15 @@
+# Monitoreo (Clase 15): se suma al compose.yaml de la API sin modificarlo.
+#   docker compose -f compose.yaml -f compose.monitoring.yaml up --build
+# Solo la API (como antes):
+#   docker compose up --build
+services:
+  prometheus:
+    # version fija, no latest
+    image: prom/prometheus:v3.16.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      - api

@@ -31,6 +31,22 @@ def test_predict_suma_metricas(client, sample_customer):
     assert valor_metrica("ml_prediction_latency_seconds_count", {}) == latencias_antes + 1
 
 
+# Esta funcion sirve para comprobar las metricas extra: latencia por endpoint, scores y version
+def test_metricas_extra(client, sample_customer):
+    health_antes = valor_metrica("http_request_duration_seconds_count", {"endpoint": "/health"})
+    scores_antes = valor_metrica("ml_prediction_probability_count", {})
+
+    client.get("/health")
+    data = client.post("/predict", json=sample_customer).json()
+
+    assert valor_metrica("http_request_duration_seconds_count", {"endpoint": "/health"}) == health_antes + 1
+    assert valor_metrica("ml_prediction_probability_count", {}) == scores_antes + 1
+    # la version cargada al arrancar queda marcada con 1
+    assert valor_metrica("ml_model_info", {"model_version": data["model_version"]}) == 1
+    # sin requests en curso el gauge vuelve a 0
+    assert valor_metrica("http_requests_in_progress", {}) == 0
+
+
 # Esta funcion sirve para comprobar que un JSON invalido queda contado como error 422
 def test_error_422_queda_contado(client):
     labels = {"endpoint": "/predict", "status": "422"}
