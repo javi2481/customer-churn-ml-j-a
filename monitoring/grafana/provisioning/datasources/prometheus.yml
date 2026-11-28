@@ -1,0 +1,13 @@
+# Grafana arranca ya conectado a Prometheus, sin configurarlo a mano.
+# Dentro de Docker Compose Prometheus se llama "prometheus", no localhost.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    # uid fijo para que el dashboard lo encuentre
+    uid: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

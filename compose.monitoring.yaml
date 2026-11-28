@@ -1,4 +1,4 @@
-# Monitoreo (Clase 15): se suma al compose.yaml de la API sin modificarlo.
+# Monitoreo (Clase 15): Prometheus + Grafana. Se suma al compose.yaml de la API sin modificarlo.
 #   docker compose -f compose.yaml -f compose.monitoring.yaml up --build
 # Solo la API (como antes):
 #   docker compose up --build
@@ -13,3 +13,20 @@ services:
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     depends_on:
       - api
+
+  grafana:
+    image: grafana/grafana:13.2.7
+    ports:
+      - "3000:3000"
+    environment:
+      # solo para uso local: se puede mirar el dashboard sin loguearse (solo lectura)
+      # para editar, entrar con admin / admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/churn-api.json
+    volumes:
+      # fuente de datos y dashboard vienen del repo: no hay que configurar nada a mano
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus

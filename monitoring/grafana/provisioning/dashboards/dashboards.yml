@@ -1,0 +1,9 @@
+# Grafana carga los dashboards (.json) de esta carpeta al arrancar.
+apiVersion: 1
+
+providers:
+  - name: churn
+    folder: Churn API
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
