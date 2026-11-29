@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 
-from app.observability import log_prediction, log_startup, setup_observability
+from app.observability import guardar_request, log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
 from src.inference.predict import get_metadata, get_model, predict_churn
 
@@ -51,8 +51,10 @@ def health():
 @app.post("/predict", response_model=PredictResponse)
 def predict(payload: CustomerFeatures, request: Request):
     try:
-        resultado = predict_churn(payload.model_dump())
+        features = payload.model_dump()
+        resultado = predict_churn(features)
         log_prediction(request, resultado)
+        guardar_request(request, features, resultado)
         return resultado
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

@@ -8,6 +8,10 @@ services:
       # experimento del video: demora artificial en /predict (segundos). Por defecto 0
       #   $env:SIMULATED_DELAY="0.6"; docker compose -f compose.yaml -f compose.monitoring.yaml up -d api
       - SIMULATED_DELAY=${SIMULATED_DELAY:-0}
+      # cada /predict queda en logs/requests.jsonl (features + resultado, sin customerID)
+      - REQUEST_LOG_PATH=/app/logs/requests.jsonl
+    volumes:
+      - ./logs:/app/logs
 
   prometheus:
     # version fija, no latest

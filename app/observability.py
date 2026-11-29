@@ -4,13 +4,18 @@ Esta aparte de main.py para que los endpoints queden igual que antes.
 Cada request lleva un request_id y queda en los logs con su duracion
 (consigna, Entrega Final - Logging y operacion).
 Las metricas salen en GET /metrics (Clase 15, Prometheus y Grafana).
+Si REQUEST_LOG_PATH esta definida, cada /predict tambien se guarda en un JSONL
+(features + resultado, sin customerID) para comparar con el historico en el drift.
 """
 
 import asyncio
+import json
 import logging
 import os
 import time
 import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
@@ -136,6 +141,31 @@ def log_prediction(request: Request, resultado: dict):
         prediction=resultado["prediction"],
     ).inc()
     PROBABILITY.observe(resultado["probability"])
+
+
+# Esta funcion sirve para guardar cada prediccion en un archivo JSONL (para medir drift con datos reales)
+def guardar_request(request: Request, features: dict, resultado: dict):
+    """Recibe el request, las 19 features validadas y el resultado de predict_churn.
+
+    Si la variable REQUEST_LOG_PATH no esta, no hace nada (apagado por defecto).
+    Si esta, agrega una linea JSON al final del archivo (crea la carpeta si hace falta).
+    No guarda customerID: las features ya vienen validadas por CustomerFeatures, que no lo tiene.
+    Ejemplo de linea: {"timestamp": "...", "request_id": "...", "gender": "Male", ..., "prediction": "CHURN"}
+    """
+    ruta = os.getenv("REQUEST_LOG_PATH")
+    if not ruta:
+        return
+
+    registro = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "request_id": request.state.request_id,
+        **features,
+        **resultado,
+    }
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with ruta.open("a", encoding="utf-8") as archivo:
+        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
 
 
 # Esta funcion sirve para dejar en el log y en las metricas que version de modelo arranco

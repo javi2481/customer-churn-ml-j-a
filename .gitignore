@@ -6,4 +6,6 @@ mlruns/
 .venv-monitoring/
 # reportes generados por monitoring/drift_report.py
 reports/
+# log de requests de la API (REQUEST_LOG_PATH)
+logs/
 /models

@@ -183,15 +183,16 @@ customer-churn-ml-j-a/
 │   ├── features/        #   preprocessing (imputar, one-hot, escalar)
 │   ├── training/        #   entrenar, anotar en MLflow (con linaje) y guardar modelo + metadata
 │   ├── evaluation/      #   metricas y eleccion del umbral de decision
-│   └── inference/       #   cargar el modelo y predecir
+│   └── inference/       #   cargar el modelo y predecir (un cliente o un lote)
 ├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
 ├── models/              # modelo entrenado (versionado con DVC)
 ├── monitoring/          # vigilar el sistema: Prometheus, Grafana y drift con Evidently
-├── scripts/             # herramientas que se corren a mano (por ejemplo, generar trafico)
+├── scripts/             # herramientas que se corren a mano (scoring por lote, generar trafico)
 ├── tests/               # pytest; el prefijo dice que capa prueba (test_api_*, test_inference_*...)
 ├── examples/            # payloads del curso para /predict
 ├── .github/workflows/   # CI (tests + imagen) y release (GHCR)
 ├── reports/             # lo que generan los scripts (no se sube a Git)
+├── logs/                # requests de la API en JSONL, si se activa REQUEST_LOG_PATH (no se sube a Git)
 ├── Dockerfile
 ├── compose.yaml         # la API sola
 ├── compose.monitoring.yaml  # suma Prometheus y Grafana
@@ -354,6 +355,8 @@ Que prueban (el prefijo dice la capa):
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
+| `test_scripts_score_batch.py` | que el lote completo de `scoring_batch.csv` se puntue, que cada fila de lo mismo que `predict_churn` y que una columna faltante corte sin escribir salida |
+| `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada y que pandas lo lea |
 | `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
@@ -466,6 +469,13 @@ INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12
 docker compose logs api
 ```
 
+Ademas, si esta definida `REQUEST_LOG_PATH`, cada `/predict` agrega una linea a un archivo JSONL con las 19 features, el resultado, el `request_id` y la fecha (nunca el `customerID`). Por defecto esta apagado; `compose.monitoring.yaml` lo prende y lo deja en `logs/requests.jsonl`. Sirve para comparar en el drift lo que llega de verdad a la API contra el historico:
+
+```python
+import pandas as pd
+actual = pd.read_json("logs/requests.jsonl", lines=True)
+```
+
 ### Prometheus y Grafana
 
 ```bash
@@ -506,6 +516,16 @@ python -m scripts.generate_traffic --n 180 --pause 0 --invalid 0
 ```
 
 Pasado un minuto, `HighPredictionLatency` queda en `FIRING` (Prometheus → *Alerts*). Para volver a la normalidad: `$env:SIMULATED_DELAY="0"` y repetir el `up -d api`.
+
+### Scoring por lote
+
+Para predecir muchos clientes sin levantar la API (por ejemplo, la lista del mes para el equipo de retencion). Usa el mismo modelo y umbral que la API:
+
+```bash
+python -m scripts.score_batch
+```
+
+Lee `data/scoring/scoring_batch.csv` (100 clientes, viene con `dvc pull`) y deja `reports/scoring/predicciones.csv` con `customerID`, `prediction`, `probability`, `risk_level` y `model_version`. Con `--input` y `--output` se usa otro archivo. Si al CSV le falta una columna, corta con error y no escribe nada.
 
 ### Data Drift con Evidently
 
