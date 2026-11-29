@@ -1,7 +1,5 @@
 """Tests del generador de trafico y de la demora simulada."""
 
-import time
-
 import app.observability as observability
 from scripts.generate_traffic import fila_a_payload, romper_payload
 
@@ -28,15 +26,35 @@ def test_payload_roto_da_422(client, df_raw):
         assert r.status_code == 422
 
 
-# Esta funcion sirve para probar que SIMULATED_DELAY hace mas lento /predict
+# Esta clase sirve para reemplazar asyncio en observability: anota cada espera en vez de esperar
+class EsperaFalsa:
+    def __init__(self):
+        self.esperas = []
+
+    async def sleep(self, segundos):
+        self.esperas.append(segundos)
+
+
+# Esta funcion sirve para probar que SIMULATED_DELAY demora /predict y no /health
+# (sin medir tiempo real: asi no depende de que tan cargada este la maquina)
 def test_simulated_delay(client, sample_customer, monkeypatch):
+    espera = EsperaFalsa()
+    monkeypatch.setattr(observability, "asyncio", espera)
     monkeypatch.setattr(observability, "SIMULATED_DELAY", 0.2)
-    inicio = time.perf_counter()
-    r = client.post("/predict", json=sample_customer)
-    assert r.status_code == 200
-    assert time.perf_counter() - inicio >= 0.2
+
+    assert client.post("/predict", json=sample_customer).status_code == 200
+    assert espera.esperas == [0.2]
 
     # /health no se demora
-    inicio = time.perf_counter()
     client.get("/health")
-    assert time.perf_counter() - inicio < 0.2
+    assert espera.esperas == [0.2]
+
+
+# Esta funcion sirve para probar que con SIMULATED_DELAY en 0 (el valor por defecto) no se espera nada
+def test_sin_simulated_delay_no_espera(client, sample_customer, monkeypatch):
+    espera = EsperaFalsa()
+    monkeypatch.setattr(observability, "asyncio", espera)
+    monkeypatch.setattr(observability, "SIMULATED_DELAY", 0)
+
+    assert client.post("/predict", json=sample_customer).status_code == 200
+    assert espera.esperas == []
