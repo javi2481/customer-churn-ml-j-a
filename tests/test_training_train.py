@@ -233,3 +233,36 @@ def test_main_con_gate_fallido_no_escribe_nada(tmp_path, monkeypatch):
     assert not (tmp_path / "models").exists()
     cliente = MlflowClient((tmp_path / "mlruns").as_uri())
     assert cliente.search_registered_models() == []
+
+
+# Esta funcion sirve para comprobar que el run del candidato deja matriz de confusion y reporte para inspeccionar
+@pytest.mark.lento
+def test_main_deja_matriz_y_reporte_en_el_run_del_candidato(entrenado):
+    run_id = entrenado["metadata"]["run_id"]
+    archivos = {a.path for a in entrenado["cliente"].list_artifacts(run_id)}
+    assert {"confusion_matrix.png", "classification_report.json"} <= archivos
+
+
+# Esta funcion sirve para comprobar que el modelo se guarda con signature e input_example
+@pytest.mark.lento
+def test_main_guarda_el_modelo_con_signature_e_input_example(entrenado, tmp_path):
+    cliente = entrenado["cliente"]
+    run_id = entrenado["metadata"]["run_id"]
+    archivos = {a.path for a in cliente.list_artifacts(run_id, "model")}
+    assert "model/input_example.json" in archivos
+    mlmodel = cliente.download_artifacts(run_id, "model/MLmodel", str(tmp_path))
+    assert "signature:" in open(mlmodel, encoding="utf-8").read()
+
+
+# Esta funcion sirve para comprobar que los 6 runs llevan el commit, la version del dataset y la semilla
+@pytest.mark.lento
+def test_main_cada_run_lleva_commit_dataset_y_semilla(entrenado):
+    cliente = entrenado["cliente"]
+    meta = entrenado["metadata"]
+    experimento = cliente.get_experiment_by_name(meta["experiment"])
+    runs = cliente.search_runs([experimento.experiment_id])
+    assert len(runs) == 6
+    for run in runs:
+        assert run.data.tags["git_commit"] == meta["git_commit"]
+        assert run.data.tags["dataset_version"] == meta["dataset_md5"]
+        assert run.data.params["random_state"] == "42"

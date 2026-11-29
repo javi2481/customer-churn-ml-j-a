@@ -1,7 +1,7 @@
 """Contratos de entrada/salida con Pydantic.
 
 La entrada es el JSON de examples/ (sin customerID).
-La salida lleva prediction, probability, risk_level y model_version.
+La salida lleva prediction, probability, risk_level, model_version y request_id.
 """
 
 from typing import Literal
@@ -55,6 +55,8 @@ class PredictResponse(BaseModel):
     probability: float = Field(ge=0.0, le=1.0)
     risk_level: Literal["LOW", "MEDIUM", "HIGH"]
     model_version: str
+    # el mismo id del header X-Request-ID: con el se busca la prediccion en los logs
+    request_id: str
 
 
 # Esta clase sirve para definir la respuesta de /health (estado y linaje del modelo cargado)
