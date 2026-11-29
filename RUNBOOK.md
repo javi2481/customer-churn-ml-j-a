@@ -33,8 +33,8 @@ curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -
 ```
 
 - `/health` devuelve `"status": "ok"` y de donde sale el modelo: `model_version`, `run_id`, `git_commit`, `dataset_md5` y `threshold`.
-- `/predict` devuelve `prediction`, `probability`, `risk_level` y `model_version`. La respuesta trae el header `X-Request-ID`.
-- Con ese id se busca el request en los logs:
+- `/predict` devuelve `prediction`, `probability`, `risk_level`, `model_version` y `request_id`. El mismo id viene en el header `X-Request-ID`.
+- Con ese `request_id` se busca el request en los logs:
 
 ```bash
 docker compose logs api | grep <X-Request-ID>

@@ -107,3 +107,10 @@ def test_predict_usa_el_umbral_de_la_metadata(client, sample_customer, usar_mode
 
     usar_modelo_falso(0.4, {"model_version": "7", "threshold": 0.5})
     assert client.post("/predict", json=sample_customer).json()["prediction"] == "NO_CHURN"
+
+
+# Esta funcion sirve para comprobar que el JSON de /predict trae el request_id (el mismo del header)
+def test_predict_devuelve_el_request_id_en_el_json(client, sample_customer):
+    response = client.post("/predict", json=sample_customer)
+    assert response.status_code == 200
+    assert response.json()["request_id"] == response.headers["X-Request-ID"]

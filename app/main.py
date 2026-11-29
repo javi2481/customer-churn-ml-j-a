@@ -52,7 +52,8 @@ def health():
 # Esta funcion sirve para recibir un cliente, validarlo y devolver la prediccion de churn
 @app.post("/predict", response_model=PredictResponse)
 def predict(payload: CustomerFeatures, request: Request):
-    """Recibe el JSON del cliente (ya validado por CustomerFeatures) y devuelve la prediccion.
+    """Recibe el JSON del cliente (ya validado por CustomerFeatures) y devuelve la prediccion
+    con su request_id (el mismo del header X-Request-ID y de los logs).
     Deja el resultado en el log, en las metricas y, si REQUEST_LOG_PATH esta, en el JSONL.
     Sin modelo o metadata responde 503; si falta una feature, 422.
     """
@@ -61,7 +62,7 @@ def predict(payload: CustomerFeatures, request: Request):
         resultado = predict_churn(features)
         log_prediction(request, resultado)
         guardar_request(request, features, resultado)
-        return resultado
+        return {**resultado, "request_id": request.state.request_id}
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
