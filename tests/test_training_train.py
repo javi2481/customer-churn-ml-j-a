@@ -202,12 +202,13 @@ def test_main_loguea_metricas_a_0_5_y_al_umbral(entrenado):
     assert metricas["precision_at_threshold"] == entrenado["metadata"]["precision_at_threshold"]
 
 
-# Esta funcion sirve para comprobar que deja el joblib y model_version.txt (la API todavia lo lee)
-def test_main_deja_joblib_y_version_txt(entrenado):
+# Esta funcion sirve para comprobar que deja el joblib y la metadata, y ya no model_version.txt
+def test_main_deja_joblib_y_metadata_sin_version_txt(entrenado):
     carpeta_modelo = entrenado["carpeta"] / "models"
     assert (carpeta_modelo / "churn_pipeline.joblib").exists()
-    version = (carpeta_modelo / "model_version.txt").read_text(encoding="utf-8")
-    assert version == entrenado["metadata"]["model_version"]
+    assert (carpeta_modelo / "model_metadata.json").exists()
+    # la version vive solo en la metadata
+    assert not (carpeta_modelo / "model_version.txt").exists()
 
 
 # Esta funcion sirve para comprobar que si el gate falla no queda ningun artefacto

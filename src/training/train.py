@@ -7,7 +7,6 @@ Lee:  data/raw/customer_churn_historical.csv (se baja con dvc pull)
       MLFLOW_TRACKING_USERNAME / MLFLOW_TRACKING_PASSWORD (las lee MLflow solo, para DagsHub)
       MODEL_PATH (opcional: donde dejar el joblib)
 Deja: models/churn_pipeline.joblib y models/model_metadata.json (modelo, umbral y linaje)
-      models/model_version.txt (lo sigue leyendo la API; se va a borrar con la API nueva)
       6 runs en MLflow y la version nueva de "churn-classifier" en el Registry,
       con alias candidate (y champion si todavia no habia) y tags de linaje.
 Lo usa una persona a mano; despues se sube el modelo con dvc add models + dvc push.
@@ -219,21 +218,17 @@ def registrar_candidato(run_id, umbral, metricas, dataset_md5, git_commit):
     return version, asignar_alias(client, NOMBRE_REGISTRY, version)
 
 
-# Esta funcion sirve para guardar el joblib, la metadata y la version al lado de MODEL_PATH
+# Esta funcion sirve para guardar el joblib y la metadata al lado de MODEL_PATH
 def guardar_artefactos(pipe_candidato, metadata):
     """Recibe el pipeline entrenado y el dict de metadata (13 claves).
 
-    Escribe churn_pipeline.joblib, model_metadata.json y model_version.txt.
+    Escribe churn_pipeline.joblib y model_metadata.json (la version va solo en la metadata).
     Crea la carpeta si no existe.
     """
     model_path = get_model_path()
     model_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipe_candidato, model_path)
     get_metadata_path().write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-    # la API todavia lee la version de este archivo
-    (model_path.parent / "model_version.txt").write_text(
-        metadata["model_version"], encoding="utf-8"
-    )
     print("Candidato guardado:", model_path)
     print("Metadata guardada:", get_metadata_path())
 
@@ -242,8 +237,8 @@ def guardar_artefactos(pipe_candidato, metadata):
 def main():
     """No recibe nada: lee el CSV, MLFLOW_TRACKING_URI y MODEL_PATH.
 
-    Escribe (solo si el candidato pasa el quality gate): el joblib, model_metadata.json
-    y model_version.txt en la carpeta de MODEL_PATH, y la version nueva en el Registry.
+    Escribe (solo si el candidato pasa el quality gate): el joblib y model_metadata.json
+    en la carpeta de MODEL_PATH, y la version nueva en el Registry.
     Si el gate falla levanta ValueError y no deja nada de eso.
     """
     df = load_data()
