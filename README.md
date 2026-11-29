@@ -31,7 +31,7 @@ flowchart TD
             D["src/features<br/>impute + one-hot + scale"]
             E["src/training/train.py<br/>6 runs"]
             F[("MLflow<br/>runs + Model Registry<br/>churn-classifier")]
-            G[/"models/churn_pipeline.joblib<br/>+ model_metadata.json + model_version.txt"/]
+            G[/"models/churn_pipeline.joblib<br/>+ model_metadata.json"/]
         end
     end
 
@@ -95,8 +95,8 @@ flowchart TD
 | Entrega | Parte | Que hace |
 |---|---|---|
 | 1 | **1. Datos** (azul) | El CSV esta en DagsHub. Con `dvc pull` se baja a `data/raw/`. |
-| 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. Elige el umbral de decision con validacion cruzada en train y, si el candidato (logreg) pasa el quality gate en test, lo deja en el Model Registry y en `models/` como joblib, junto con `model_metadata.json` (umbral, run, commit y md5 del dataset) y `model_version.txt`. |
-| 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y devuelve `prediction`, `probability`, `risk_level` y `model_version` (leida de `model_version.txt`, no escrita a mano). |
+| 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. Elige el umbral de decision con validacion cruzada en train y, si el candidato (logreg) pasa el quality gate en test, lo deja en el Model Registry y en `models/` como joblib, junto con `model_metadata.json` (version, umbral, run, commit y md5 del dataset). |
+| 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y `model_metadata.json` y devuelve `prediction`, `probability`, `risk_level` y `model_version`. Un cliente es `CHURN` si su probabilidad llega al umbral de la metadata (no al 0.5 de siempre) y la version tambien sale de la metadata, no esta escrita a mano. |
 | 2 | **4. Tests** (violeta) | `pytest` prueba la carga del modelo, una prediccion valida, `/health`, `/predict` y entradas invalidas. |
 | 2 | **5. Docker** (celeste) | El Dockerfile arma la imagen con el modelo adentro y compose la levanta en el puerto 8000. Un healthcheck le pregunta a `/health` cada 30 segundos si la API esta sana. |
 | 2 | **Cliente** (rosa) | Llama a `/health` para ver si anda y a `/predict` para pedir la prediccion. |
@@ -109,7 +109,7 @@ La flecha gruesa es la union entre las dos entregas: el modelo que sale del entr
 |---|---|
 | Todo bien | `200` |
 | JSON mal (falta un campo, tipo o valor incorrecto, monto negativo) | `422` |
-| No esta el modelo | `503` |
+| No esta el modelo o `model_metadata.json` | `503` |
 
 ## Hasta ahora
 
@@ -153,6 +153,8 @@ Fuente de verdad: metricas del notebook ejecutado `notebooks/02_exploracion_mode
 | baseline (`most_frequent`) | 0.736 | 0.000 | 0.000 | 0.000 | 0.500 |
 | **logreg C=1 (candidato)** | **0.794** | 0.663 | **0.449** | **0.535** | **0.812** |
 | random forest 100 | 0.783 | 0.642 | 0.401 | 0.493 | 0.790 |
+
+Esta tabla (entrega 1) esta medida con el umbral 0.5. La API usa otro umbral (hoy 0.226, ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)): con ese umbral el recall en test es 0.769 y la precision 0.469.
 
 ![Recall por modelo](notebooks/figuras/recall_por_modelo.png)
 
@@ -202,7 +204,7 @@ customer-churn-ml-j-a/
 Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen para todo lo que se agregue.
 
 1. **Cada cosa en su lugar.** Logica de ML en `src/`, API en `app/`, monitoreo en `monitoring/`, herramientas manuales en `scripts/`, pruebas en `tests/`. Si algo nuevo no encaja claro en una carpeta, hay que repensarlo.
-2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_training_*`, `test_evaluation_*`, `test_scripts_*`.
+2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_training_*`, `test_evaluation_*`, `test_scripts_*`, `test_monitoring_*`.
 3. **Cada archivo se explica arriba.** Un encabezado corto: que hace, de donde toma los datos, a donde deja el resultado y como se corre.
 4. **La documentacion va en el mismo cambio.** Si se agrega una pieza, se actualiza este README (estructura y seccion que corresponda) en el mismo PR.
 5. **Codigo limpio y simple.** Una funcion hace una cosa y lleva arriba `# Esta funcion sirve para ...`. No se mezclan responsabilidades (por ejemplo, la observabilidad esta aparte de los endpoints). Sin codigo muerto, comentado ni `print` de prueba. La solucion mas simple que funcione.
@@ -267,8 +269,7 @@ python -m src.training.train
 El entrenamiento deja registrados los experimentos en MLflow (experimento `churn-entrega-final`) y genera en `models/`:
 
 - `churn_pipeline.joblib` — el modelo candidato
-- `model_metadata.json` — de donde salio el modelo: version, `run_id`, `git_commit`, `dataset_md5`, `threshold`, recall y precision con ese umbral, fecha y dueño
-- `model_version.txt` — la version que le asigno el Model Registry (la API todavia la lee de aca)
+- `model_metadata.json` — la unica fuente de version, umbral y linaje del modelo (la API lee todo de aca): version del Model Registry, alias, `run_id`, `git_commit`, `dataset_md5`, `threshold`, recall y precision con ese umbral, fecha y dueño
 
 **Umbral y quality gate.** El umbral de decision no es 0.5: se elige con validacion cruzada solo sobre train (el test no se mira para elegirlo). Se busca recall 0.80 en train, 5 puntos arriba del minimo, porque el recall varia entre folds (de 0.72 a 0.80 con el mismo umbral): con ese margen, en datos nuevos el caso malo sigue llegando a 0.75. El primer intento apuntaba a 0.75 justo y el quality gate lo freno (recall 0.71 en test). Despues se mide en test y el modelo solo se guarda si el recall es >= 0.75 y la precision supera la tasa de churn. Si no pasa, el train termina con error y no deja nada: ni joblib, ni metadata, ni version en el Registry. Las metricas de la tabla de arriba siguen siendo a 0.5; las del umbral van aparte en el run (`recall_at_threshold`, `precision_at_threshold`, `f1_at_threshold`).
 
@@ -302,9 +303,27 @@ API con FastAPI (Swagger en `/docs`):
 uvicorn app.main:app --reload --port 8000
 ```
 
-- `GET /health` — si el servicio responde y que version de modelo cargo (la lee de `models/model_version.txt`)
+- `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version`
+
+`prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` usa el mismo umbral: `LOW` si no llega al umbral (NO_CHURN), `MEDIUM` desde el umbral hasta 0.70 y `HIGH` desde 0.70. Asi un cliente `CHURN` nunca sale con riesgo `LOW`.
+
+Ejemplo de `GET /health`: el `run_id` es el de DagsHub, el `git_commit` el del codigo con que se entreno y el `dataset_md5` el del `.dvc` del CSV.
+
+```json
+{
+  "status": "ok",
+  "model_loaded": true,
+  "model_version": "1",
+  "alias": "champion",
+  "run_id": "1446d8bff7954fb1b13421d142df3f38",
+  "git_commit": "217598048ff3c51ec221a5eb5100d8df813a179e",
+  "dataset_md5": "178571792c566f067e3d16b5fb913026",
+  "threshold": 0.22600251803082294,
+  "trained_at": "2026-11-29T16:33:13.566285+00:00"
+}
+```
 
 Los ejemplos de payload vienen del paquete de datos del curso (`examples/`).
 
@@ -313,7 +332,7 @@ Los ejemplos de payload vienen del paquete de datos del curso (`examples/`).
 `MonthlyCharges` y `TotalCharges` no pueden ser negativos.
 
 Si el JSON esta mal (falta un campo, tipo incorrecto, valor que no existe o monto negativo) la API devuelve `422`.
-Si no esta el modelo, `/health` y `/predict` devuelven `503`.
+Si no esta el modelo o `model_metadata.json`, `/health` y `/predict` devuelven `503` (y la API ni arranca).
 
 ## Tests
 
@@ -328,13 +347,14 @@ Que prueban (el prefijo dice la capa):
 | `test_data_schema.py` | columnas y tipos del dataset |
 | `test_features_preprocessing.py` | el preprocessing (faltantes, split sin target ni id) |
 | `test_inference_model.py` | que el modelo exista y se pueda cargar |
-| `test_inference_predict.py` | una prediccion valida, tipos de la respuesta y umbrales de `risk_level` |
-| `test_api_health.py` | `/health` y que la version informada sea la de `model_version.txt` |
-| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200) y montos negativos (422) |
-| `test_api_lifespan.py` | que la API cargue el modelo al arrancar y no arranque sin modelo |
+| `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
+| `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
+| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422) y el umbral de la metadata |
+| `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
+| `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
@@ -343,6 +363,9 @@ Que prueban (el prefijo dice la capa):
 | `test_training_quality_gate.py` | que el modelo de `models/` cumpla recall >= 0.75 y precision > tasa de churn; se saltea si todavia no hay `model_metadata.json` |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
+
+- `pytest -m "not lento"` — la vuelta rapida mientras se trabaja (~3 s): se saltea los tests que entrenan el modelo de verdad (`test_main_*` de `test_training_train.py`, ~1 min)
+- `pytest` — corre todo, lo mismo que hace el CI
 
 ## Docker
 
@@ -435,7 +458,7 @@ Lo armamos aparte para no tocar lo de la entrega 2: todo lo de la API esta en `a
 Un `/predict` deja dos lineas con el mismo `request_id`:
 
 ```text
-INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=2
+INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=1
 INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12.3
 ```
 
@@ -504,7 +527,7 @@ Como cambian las predicciones del modelo (con el `.venv` de la API):
 python -m monitoring.prediction_drift
 ```
 
-En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con fibra y que pagan mas) y el modelo pasa de predecir 18,6 % de churn a 45,6 %. Como el lote de produccion no trae `Churn`, no sabemos si el modelo acierta: la propuesta es investigar la causa y esperar las etiquetas antes de reentrenar. El detalle esta en [monitoring/ANALISIS_DRIFT.md](monitoring/ANALISIS_DRIFT.md).
+En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con fibra y que pagan mas) y el modelo (v1, umbral 0,226) pasa de predecir 44,2 % de churn a 73,8 % (con el 0,5 de antes era 18,6 % a 45,6 %). Como el lote de produccion no trae `Churn`, no sabemos si el modelo acierta: la propuesta es investigar la causa y esperar las etiquetas antes de reentrenar. El detalle esta en [monitoring/ANALISIS_DRIFT.md](monitoring/ANALISIS_DRIFT.md).
 
 ### Diferencias con el lab de la clase 15
 
@@ -520,10 +543,10 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - MLflow y Model Registry integrados.
 - Dataset versionado con DVC.
 - Dataset almacenado en DagsHub mediante remote DVC.
-- Inferencia por consola + API `/health` y `/predict` (FastAPI).
+- Inferencia por consola + API `/health` y `/predict` (FastAPI), con el umbral de decision de la metadata (0.226).
 - Tests con pytest (API y logica de inferencia).
 - API en Docker y Docker Compose, con healthcheck.
-- Version del modelo leida del artefacto (no fija en el codigo).
+- Version, umbral y linaje del modelo leidos de `model_metadata.json` (no fijos en el codigo); `/health` los muestra.
 - Entrenamiento con trazabilidad: umbral por validacion cruzada, quality gate, tags y alias en el Registry, `model_metadata.json`.
 - `TotalCharges` opcional en la API, igual que en el pipeline.
 - Logs con `request_id`, duracion y version del modelo.

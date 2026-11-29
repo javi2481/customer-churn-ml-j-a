@@ -98,3 +98,12 @@ def test_negative_charges_are_rejected(client, sample_customer, campo):
     response = client.post("/predict", json=sample_customer)
 
     assert response.status_code == 422
+
+
+# Esta funcion sirve para comprobar que /predict clasifica CHURN con el umbral de la metadata (0.3 vs proba 0.4)
+def test_predict_usa_el_umbral_de_la_metadata(client, sample_customer, usar_modelo_falso):
+    usar_modelo_falso(0.4, {"model_version": "7", "threshold": 0.3})
+    assert client.post("/predict", json=sample_customer).json()["prediction"] == "CHURN"
+
+    usar_modelo_falso(0.4, {"model_version": "7", "threshold": 0.5})
+    assert client.post("/predict", json=sample_customer).json()["prediction"] == "NO_CHURN"

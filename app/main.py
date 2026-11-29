@@ -2,7 +2,7 @@
 
     uvicorn app.main:app --reload --port 8000
 
-GET /health  — si el servicio esta arriba y que version de modelo cargo
+GET /health  — si el servicio esta arriba y el linaje del modelo cargado (version, run, commit, umbral)
 POST /predict — valida el JSON y corre el pipeline
 Swagger queda en /docs
 """
@@ -13,14 +13,15 @@ from fastapi import FastAPI, HTTPException, Request
 
 from app.observability import log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
-from src.inference.predict import get_model, get_model_version, predict_churn
+from src.inference.predict import get_metadata, get_model, predict_churn
 
-# Esta funcion sirve para cargar el modelo cuando arranca la API
+# Esta funcion sirve para cargar el modelo y su metadata cuando arranca la API
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # si no esta el joblib o su version, mejor fallar al arrancar
+    """Si falta el joblib o model_metadata.json la API no arranca (FileNotFoundError)."""
     get_model()
-    log_startup(get_model_version())
+    metadata = get_metadata()
+    log_startup(metadata["model_version"])
     yield
 
 
@@ -30,18 +31,19 @@ app = FastAPI(title="Customer Churn API", version="1.0", lifespan=lifespan)
 setup_observability(app)
 
 
-# Esta funcion sirve para avisar si el servicio esta arriba y que version de modelo cargo
+# Esta funcion sirve para avisar si el servicio esta arriba y de que corrida sale el modelo
 @app.get("/health", response_model=HealthResponse)
 def health():
+    """Devuelve status, model_loaded y el linaje de model_metadata.json.
+
+    Si falta el modelo o la metadata responde 503 con el detalle.
+    """
     try:
         get_model()
-        return HealthResponse(
-            status="ok",
-            model_loaded=True,
-            model_version=get_model_version(),
-        )
+        # HealthResponse se queda solo con los campos que declara (el resto de la metadata no sale)
+        return HealthResponse(status="ok", model_loaded=True, **get_metadata())
     except FileNotFoundError as exc:
-        # sin modelo el servicio no esta listo: 503, no 200
+        # sin modelo o sin metadata el servicio no esta listo: 503, no 200
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

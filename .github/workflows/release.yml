@@ -45,7 +45,7 @@ jobs:
 
       - name: Leer la version del modelo
         id: modelo
-        run: echo "version=$(cat models/model_version.txt)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(python -c "import json; print(json.load(open('models/model_metadata.json'))['model_version'])")" >> "$GITHUB_OUTPUT"
 
       # tags de la imagen: 1.0.0, 1.0 y latest (sale del tag de Git)
       - name: Tags de la imagen
