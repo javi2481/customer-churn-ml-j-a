@@ -295,6 +295,9 @@ Que prueban:
 - `test_health.py` — el endpoint `/health` y que la version informada sea la de `model_version.txt`
 - `test_predict.py` — el endpoint `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200) y montos negativos (422)
 - `test_data_schema.py` y `test_preprocessing.py` — columnas del dataset y preprocesamiento
+- `test_logging.py` — que cada request tenga su `request_id` y que el log de la prediccion traiga resultado, duracion y version
+- `test_metrics.py` — que `/metrics` responda y que las metricas suban con cada request
+- `test_traffic.py` — el generador de trafico y la demora simulada
 
 Para correrlos hace falta el dataset (`dvc pull`) y el modelo (`python -m src.training.train`).
 
@@ -339,6 +342,109 @@ docker compose logs
 docker compose down
 ```
 
+## Observabilidad (entrega final)
+
+Para saber si la API anda bien en produccion y si los clientes que llegan se siguen pareciendo a los del entrenamiento.
+
+En que nos basamos:
+
+- **Consigna de la entrega final** (Logging y operacion + Data Drift): logs con `request_id`, latencia y version del modelo, y un reporte de drift con Evidently con su analisis. Esto es lo obligatorio.
+- **Clase 14** (Monitoreo y observabilidad): que medir en un servicio de ML y por que drift no es lo mismo que que el modelo empeoro.
+- **Clase 15** (Prometheus, Grafana y Evidently): el lab con `/metrics` usando `prometheus_client`, Prometheus, Grafana, la alerta de p95 > 0,5 s y el reporte de Evidently 0.6.7 con `DataDriftPreset` y `DataQualityPreset`. Prometheus y Grafana no los pide la consigna: los sumamos porque son parte de la cursada.
+
+Lo armamos aparte para no tocar lo de la entrega 2: todo lo de la API esta en `app/observability.py` y Prometheus/Grafana en `compose.monitoring.yaml`. `docker compose up --build` sigue levantando solo la API, como antes.
+
+| Que | Donde | Que hace |
+|---|---|---|
+| Logs | `app/observability.py` | Cada request tiene un `request_id` (tambien vuelve en el header `X-Request-ID`) y se loguea con su duracion. Cada prediccion se loguea con su resultado y la version del modelo. |
+| Metricas | `GET /metrics` | Predicciones por clase, latencia de `/predict`, requests por endpoint y status, requests en curso, distribucion de la probabilidad y version del modelo cargado. |
+| Prometheus | http://localhost:9090 | Lee `/metrics` cada 5 segundos y evalua las alertas de `monitoring/prometheus/alerts.yml`. |
+| Grafana | http://localhost:3000 | Dashboard "Churn API - Monitoreo", ya cargado desde el repo. |
+| Drift | `monitoring/drift_report.py` | Reporte de Evidently: datos de entrenamiento contra el lote de produccion. |
+| Analisis | `monitoring/ANALISIS_DRIFT.md` | Que cambio, cuanto, que impacto tiene en el modelo y que hariamos. |
+
+### Logs
+
+Un `/predict` deja dos lineas con el mismo `request_id`:
+
+```text
+INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=2
+INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12.3
+```
+
+```bash
+docker compose logs api
+```
+
+### Prometheus y Grafana
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up --build
+```
+
+- Prometheus: http://localhost:9090 (en *Status → Target health* el `ml-api` tiene que estar `UP`)
+- Grafana: http://localhost:3000 (abre directo el dashboard; para editar, `admin` / `admin`)
+
+Alertas (`monitoring/prometheus/alerts.yml`):
+
+| Alerta | Cuando salta |
+|---|---|
+| `ApiDown` | Prometheus no puede leer la API durante 1 minuto |
+| `HighPredictionLatency` | el p95 de `/predict` pasa 0,5 s durante 1 minuto (la de la clase 15) |
+| `HighErrorRate` | hay errores 5xx durante 1 minuto |
+| `ManyInvalidRequests` | llegan muchos `422` a `/predict` durante 2 minutos |
+
+Los tiempos son cortos para poder mostrarlas en el video; en un servicio real se usarian ventanas mas largas.
+
+### Generar trafico y experimentos
+
+Con el stack levantado, en otra terminal (con el `.venv` de la API):
+
+```bash
+# 200 clientes del historico, 10 % con errores a proposito (dan 422)
+python -m monitoring.generate_traffic
+
+# clientes de produccion: en Grafana se ve como sube la probabilidad de churn
+python -m monitoring.generate_traffic --source production --invalid 0
+```
+
+Para hacer saltar la alerta de latencia se le agrega una demora artificial a `/predict` con `SIMULATED_DELAY` (por defecto es 0):
+
+```powershell
+$env:SIMULATED_DELAY="0.6"; docker compose -f compose.yaml -f compose.monitoring.yaml up -d api
+python -m monitoring.generate_traffic --n 180 --pause 0 --invalid 0
+```
+
+Pasado un minuto, `HighPredictionLatency` queda en `FIRING` (Prometheus → *Alerts*). Para volver a la normalidad: `$env:SIMULATED_DELAY="0"` y repetir el `up -d api`.
+
+### Data Drift con Evidently
+
+El lote de produccion (`data/production/customer_churn_current.csv`) esta versionado con DVC, igual que el historico: se baja con `dvc pull`.
+
+Evidently 0.6.7 necesita una version de numpy mas vieja que la que usa la API, asi que va en un entorno aparte (`.venv-monitoring`) para no romper la API. Tampoco entra en la imagen de Docker.
+
+```bash
+python -m venv .venv-monitoring
+.venv-monitoring\Scripts\pip install -r requirements-monitoring.txt
+.venv-monitoring\Scripts\python monitoring/drift_report.py
+```
+
+Deja `reports/drift_report.html` (se abre en el navegador) y `reports/drift_summary.json`.
+
+Como cambian las predicciones del modelo (con el `.venv` de la API):
+
+```bash
+python -m monitoring.prediction_drift
+```
+
+En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con fibra y que pagan mas) y el modelo pasa de predecir 18,6 % de churn a 45,6 %. Como el lote de produccion no trae `Churn`, no sabemos si el modelo acierta: la propuesta es investigar la causa y esperar las etiquetas antes de reentrenar. El detalle esta en [monitoring/ANALISIS_DRIFT.md](monitoring/ANALISIS_DRIFT.md).
+
+### Diferencias con el lab de la clase 15
+
+- En la clase Evidently corria como un servicio mas del compose (puerto 8001). Aca es un script que genera el reporte, porque el drift se mira por lote y no hace falta tenerlo prendido. Ademas asi no se mezcla con las dependencias de la API.
+- Sumamos metricas al lab: latencia por endpoint, requests en curso, distribucion de la probabilidad y version del modelo.
+- La latencia de `/predict` solo cuenta las predicciones que salieron bien: un `422` tarda casi nada y bajaria el p95.
+
 ## Estado actual
 
 - Notebooks de EDA y exploracion terminados.
@@ -352,3 +458,6 @@ docker compose down
 - API en Docker y Docker Compose, con healthcheck.
 - Version del modelo leida del artefacto (no fija en el codigo).
 - `TotalCharges` opcional en la API, igual que en el pipeline.
+- Logs con `request_id`, duracion y version del modelo.
+- Metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
+- Reporte de Data Drift con Evidently y su analisis.
