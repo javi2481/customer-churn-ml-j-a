@@ -111,7 +111,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 ### 10. Conclusiones (13:30-15:00)
 
-- **Mostrar:** README, seccion "Limitaciones conocidas".
+- **Mostrar:** `MODEL_CARD.md` (uso previsto, matriz de confusion y limitaciones).
 - **Decir:**
   - Limitaciones: sin etiquetas de produccion, umbral bajo a proposito (mas llamadas de mas), recall cerca del minimo, drift y reentreno manuales.
   - En un entorno real cambiariamos:

@@ -87,7 +87,7 @@ flowchart LR
 | **1. Datos** | `data/` (con `dvc pull`) | El historico (con `Churn`) entrena el modelo. Los lotes sin `Churn` simulan produccion: uno se compara para el drift y el otro se predice por lote. |
 | **2. Entrenamiento** | `src/` | `train.py` separa train/test, preprocesa, corre 6 modelos y los anota en MLflow. Elige el umbral con validacion cruzada solo en train y, si el candidato (logreg) pasa el quality gate en test, lo registra en el Registry con tags y alias. |
 | **3. Modelo** | `models/` (con `dvc pull`) | El Pipeline entrenado y `model_metadata.json`, la unica fuente de version, umbral y linaje (run, commit, md5 del dataset). |
-| **4. Uso** | `app/`, `scripts/score_batch.py` | La API valida el JSON con Pydantic y devuelve `prediction`, `probability`, `risk_level` y `model_version`. El scoring por lote hace lo mismo para un CSV entero, con la misma funcion. |
+| **4. Uso** | `app/`, `scripts/score_batch.py` | La API valida el JSON con Pydantic y devuelve `prediction`, `probability`, `risk_level`, `model_version` y `request_id`. El scoring por lote hace lo mismo para un CSV entero, con la misma funcion. |
 | **5. Monitoreo** | `app/observability.py`, `monitoring/` | Logs con `request_id`, metricas para Prometheus y Grafana con alertas, log JSONL de requests y reporte de drift con Evidently. |
 | **CI/CD** | `.github/workflows/` | En cada PR: `dvc pull`, tests, imagen y prueba de `/health` y `/predict`. Con un tag `vX.Y.Z`: publica la imagen en GHCR. |
 
@@ -128,6 +128,7 @@ customer-churn-ml-j-a/
 ├── logs/                # requests de la API en JSONL, si se activa REQUEST_LOG_PATH (no se sube a Git)
 ├── RUNBOOK.md           # como operar el servicio (levantar, logs, actualizar, reentrenar)
 ├── GUION_VIDEO.md       # guion de la presentacion final
+├── MODEL_CARD.md        # el modelo en una pagina: uso previsto, metricas, umbral y limitaciones
 ├── Dockerfile
 ├── compose.yaml         # la API sola
 ├── compose.monitoring.yaml  # suma Prometheus y Grafana
@@ -229,7 +230,11 @@ python -m src.training.train
 
 Antes de entrenar, commitear todo: el `git_commit` que queda en la metadata es el del momento del train. Despues, subir el modelo nuevo con `dvc add models` y `dvc push`.
 
+**Que queda en cada run.** Parametros, metricas, `random_state` y los tags `git_commit` y `dataset_version`. El modelo se guarda con `signature` (columnas y tipos de entrada) e `input_example`. El run del candidato suma la matriz de confusion (`confusion_matrix.png`) y el reporte por clase (`classification_report.json`) con su umbral, aunque el quality gate falle. Esto rige desde el proximo entrenamiento: el run de v1 es anterior.
+
 **Trazabilidad en el Registry.** Cada version de `churn-classifier` lleva los tags `dataset_version` (md5 del CSV, igual al del `.dvc`), `git_commit`, `threshold` y `owner`. Siempre recibe el alias `candidate`; el alias `champion` (el que esta en uso) se asigna solo la primera vez, despues se promueve a mano.
+
+**Por que la API no carga `models:/churn-classifier@champion`.** En clase se cargo el modelo por alias desde el Registry. Aca la API usa el joblib que viene con DVC y queda adentro de la imagen: asi el servicio arranca sin red ni credenciales de DagsHub, y la imagen publicada siempre trae el mismo modelo. El vinculo con el Registry no se pierde: `model_metadata.json` (y `/health`) dicen la version, el alias y el run.
 
 El modelo en uso es `churn-classifier` **v1** en [DagsHub](https://dagshub.com/javi2481/customer-churn-ml-j-a.mlflow). Antes los runs se guardaban solo en local (ahi era v2); al pasar el tracking a DagsHub el Registry arranco de cero. Es el mismo algoritmo y la misma semilla.
 
@@ -249,7 +254,7 @@ uvicorn app.main:app --reload --port 8000
 
 - `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
-- Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version`
+- Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version` y `request_id` (el mismo del header `X-Request-ID`: con el se encuentra la prediccion en los logs)
 
 `prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` usa el mismo umbral: `LOW` si no llega al umbral (NO_CHURN), `MEDIUM` desde el umbral hasta 0.70 y `HIGH` desde 0.70. Asi un cliente `CHURN` nunca sale con riesgo `LOW`.
 
@@ -293,7 +298,7 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_model.py` | que el modelo exista y se pueda cargar |
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
-| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422) y el umbral de la metadata |
+| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata y el `request_id` en el JSON |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
@@ -305,7 +310,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 | `test_evaluation_metrics.py` | `metricas_con_umbral`: precision y recall con un umbral distinto de 0.5 |
-| `test_training_train.py` | el train con MLflow en carpeta temporal: metadata de 13 claves, md5 igual al `.dvc`, tags y alias, `git_commit` "desconocido" sin git y quality gate que frena sin guardar nada (tarda ~1 min) |
+| `test_training_train.py` | el train con MLflow en carpeta temporal: metadata de 13 claves, md5 igual al `.dvc`, tags y alias, linaje y semilla en los 6 runs, matriz de confusion, reporte y `signature` en el candidato, `git_commit` "desconocido" sin git y quality gate que frena sin guardar nada (tarda ~1 min) |
 | `test_training_quality_gate.py` | que el modelo de `models/` cumpla recall >= 0.75 y precision > tasa de churn; se saltea si todavia no hay `model_metadata.json` |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
@@ -520,7 +525,7 @@ Hecho:
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
 - CI con GitHub Actions; workflow de release a GHCR listo.
-- [RUNBOOK.md](RUNBOOK.md) para operar el servicio y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
+- [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 Falta:
 
