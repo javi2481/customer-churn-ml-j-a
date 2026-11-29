@@ -318,6 +318,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
+| `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
