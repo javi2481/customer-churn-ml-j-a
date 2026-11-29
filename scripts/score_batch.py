@@ -15,13 +15,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.config import REPORTS_DIR, SCORING_CSV
 from src.data import load_data
 from src.inference.predict import predict_batch
 
-# scripts/ -> raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
-SCORING_CSV = CARPETA_PROYECTO / "data" / "scoring" / "scoring_batch.csv"
-SALIDA_CSV = CARPETA_PROYECTO / "reports" / "scoring" / "predicciones.csv"
+SALIDA_CSV = REPORTS_DIR / "scoring" / "predicciones.csv"
 
 
 # Esta funcion sirve para predecir todo el lote y dejar el customerID al lado de cada prediccion

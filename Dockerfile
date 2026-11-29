@@ -1,6 +1,5 @@
 # Entrega 2: imagen de la API de inferencia.
-# Antes de construirla tiene que existir el modelo:
-#   python -m src.training.train
+# Antes de construirla tiene que estar el modelo en models/ (dvc pull; no hace falta entrenar)
 FROM python:3.11-slim
 
 WORKDIR /app

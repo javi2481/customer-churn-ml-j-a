@@ -12,8 +12,6 @@ Genera:
 Se corre desde la raiz del repo con .venv-monitoring, no con .venv (ver requirements-monitoring.txt).
 """
 
-from pathlib import Path
-
 import json
 
 import pandas as pd
@@ -21,13 +19,7 @@ from evidently import ColumnMapping
 from evidently.metric_preset import DataDriftPreset, DataQualityPreset
 from evidently.report import Report
 
-from src.config import CATEGORICAS, NUMERICAS
-
-# monitoring/ -> raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
-REFERENCE_PATH = CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv"
-CURRENT_PATH = CARPETA_PROYECTO / "data" / "production" / "customer_churn_current.csv"
-REPORTS_DIR = CARPETA_PROYECTO / "reports"
+from src.config import CATEGORICAS, CSV_PATH, NUMERICAS, PRODUCCION_CSV, REPORTS_DIR
 
 # las mismas features que usa el modelo (sin customerID ni Churn)
 # SeniorCitizen es 0/1: si no se aclara, Evidently la trata como numero
@@ -87,8 +79,8 @@ def main():
     Deja reports/drift_report.html y reports/drift_summary.json e imprime el resumen por consola.
     Si falta algun CSV levanta FileNotFoundError.
     """
-    reference = cargar_features(REFERENCE_PATH)
-    current = cargar_features(CURRENT_PATH)
+    reference = cargar_features(CSV_PATH)
+    current = cargar_features(PRODUCCION_CSV)
     print(f"Referencia: {len(reference)} filas | Actual: {len(current)} filas")
 
     column_mapping = ColumnMapping(
