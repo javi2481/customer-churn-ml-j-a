@@ -7,6 +7,7 @@ No mide performance: el lote de produccion no trae Churn (no hay etiquetas).
     python -m monitoring.prediction_drift
 
 Se corre con .venv (el de la API), porque usa el modelo entrenado.
+Cuenta CHURN con el umbral de models/model_metadata.json, igual que /predict.
 """
 
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import FEATURE_COLUMNS
-from src.inference.predict import get_model, risk_from_probability
+from src.inference.predict import get_model, get_threshold, risk_from_probability
 
 # monitoring/ -> raiz del repo
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
@@ -23,7 +24,12 @@ CURRENT_PATH = CARPETA_PROYECTO / "data" / "production" / "customer_churn_curren
 
 
 # Esta funcion sirve para predecir un CSV entero y resumir las predicciones
-def resumir_predicciones(path, modelo):
+def resumir_predicciones(path, modelo, umbral):
+    """Recibe la ruta del CSV, el modelo y el umbral de CHURN.
+
+    Devuelve un dict con filas, pct_churn (proba >= umbral), prob_media y la fraccion LOW/MEDIUM/HIGH.
+    Si el CSV no existe o le faltan columnas levanta el error de pandas.
+    """
     df = pd.read_csv(path)
     # TotalCharges puede venir vacio (clientes nuevos)
     df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
@@ -34,7 +40,7 @@ def resumir_predicciones(path, modelo):
 
     return {
         "filas": len(df),
-        "pct_churn": (modelo.predict(X) == 1).mean(),
+        "pct_churn": (probas >= umbral).mean(),
         "prob_media": probas.mean(),
         "LOW": (riesgos == "LOW").mean(),
         "MEDIUM": (riesgos == "MEDIUM").mean(),
@@ -44,10 +50,13 @@ def resumir_predicciones(path, modelo):
 
 # Esta funcion sirve para comparar las predicciones de referencia contra las de produccion
 def main():
+    """No recibe nada: carga el modelo y su umbral y muestra la tabla en la consola."""
     modelo = get_model()
-    ref = resumir_predicciones(REFERENCE_PATH, modelo)
-    act = resumir_predicciones(CURRENT_PATH, modelo)
+    umbral = get_threshold()
+    ref = resumir_predicciones(REFERENCE_PATH, modelo, umbral)
+    act = resumir_predicciones(CURRENT_PATH, modelo, umbral)
 
+    print(f"Umbral de CHURN: {umbral:.3f}")
     print(f"Referencia: {ref['filas']} filas | Actual: {act['filas']} filas")
     print(f"{'':<22}{'referencia':>12}{'actual':>10}")
     print(f"{'% predicho CHURN':<22}{ref['pct_churn']:>12.1%}{act['pct_churn']:>10.1%}")

@@ -154,6 +154,8 @@ Fuente de verdad: metricas del notebook ejecutado `notebooks/02_exploracion_mode
 | **logreg C=1 (candidato)** | **0.794** | 0.663 | **0.449** | **0.535** | **0.812** |
 | random forest 100 | 0.783 | 0.642 | 0.401 | 0.493 | 0.790 |
 
+Esta tabla (entrega 1) esta medida con el umbral 0.5. La API usa otro umbral (hoy 0.226, ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)): con ese umbral el recall en test es 0.769 y la precision 0.469.
+
 ![Recall por modelo](notebooks/figuras/recall_por_modelo.png)
 
 Nos importa sobre todo el **recall**: un falso negativo (cliente que se va y el modelo no avisa) cuesta mas que un falso positivo (llamar de mas).
@@ -202,7 +204,7 @@ customer-churn-ml-j-a/
 Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen para todo lo que se agregue.
 
 1. **Cada cosa en su lugar.** Logica de ML en `src/`, API en `app/`, monitoreo en `monitoring/`, herramientas manuales en `scripts/`, pruebas en `tests/`. Si algo nuevo no encaja claro en una carpeta, hay que repensarlo.
-2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_training_*`, `test_evaluation_*`, `test_scripts_*`.
+2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_training_*`, `test_evaluation_*`, `test_scripts_*`, `test_monitoring_*`.
 3. **Cada archivo se explica arriba.** Un encabezado corto: que hace, de donde toma los datos, a donde deja el resultado y como se corre.
 4. **La documentacion va en el mismo cambio.** Si se agrega una pieza, se actualiza este README (estructura y seccion que corresponda) en el mismo PR.
 5. **Codigo limpio y simple.** Una funcion hace una cosa y lleva arriba `# Esta funcion sirve para ...`. No se mezclan responsabilidades (por ejemplo, la observabilidad esta aparte de los endpoints). Sin codigo muerto, comentado ni `print` de prueba. La solucion mas simple que funcione.
@@ -352,6 +354,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
+| `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
@@ -524,7 +527,7 @@ Como cambian las predicciones del modelo (con el `.venv` de la API):
 python -m monitoring.prediction_drift
 ```
 
-En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con fibra y que pagan mas) y el modelo pasa de predecir 18,6 % de churn a 45,6 %. Como el lote de produccion no trae `Churn`, no sabemos si el modelo acierta: la propuesta es investigar la causa y esperar las etiquetas antes de reentrenar. El detalle esta en [monitoring/ANALISIS_DRIFT.md](monitoring/ANALISIS_DRIFT.md).
+En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con fibra y que pagan mas) y el modelo (v1, umbral 0,226) pasa de predecir 44,2 % de churn a 73,8 % (con el 0,5 de antes era 18,6 % a 45,6 %). Como el lote de produccion no trae `Churn`, no sabemos si el modelo acierta: la propuesta es investigar la causa y esperar las etiquetas antes de reentrenar. El detalle esta en [monitoring/ANALISIS_DRIFT.md](monitoring/ANALISIS_DRIFT.md).
 
 ### Diferencias con el lab de la clase 15
 
@@ -540,7 +543,7 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - MLflow y Model Registry integrados.
 - Dataset versionado con DVC.
 - Dataset almacenado en DagsHub mediante remote DVC.
-- Inferencia por consola + API `/health` y `/predict` (FastAPI).
+- Inferencia por consola + API `/health` y `/predict` (FastAPI), con el umbral de decision de la metadata (0.226).
 - Tests con pytest (API y logica de inferencia).
 - API en Docker y Docker Compose, con healthcheck.
 - Version, umbral y linaje del modelo leidos de `model_metadata.json` (no fijos en el codigo); `/health` los muestra.
