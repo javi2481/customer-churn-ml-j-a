@@ -12,6 +12,9 @@ import os
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
 MODEL_PATH_DEFAULT = CARPETA_PROYECTO / "models" / "churn_pipeline.joblib"
 
+# el modelo tiene que detectar al menos 3 de cada 4 clientes que se van
+RECALL_MINIMO = 0.75
+
 # estas 4 son numericas (SeniorCitizen es 0/1 pero el preprocessor la escala)
 NUMERICAS = ["SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"]
 
@@ -60,6 +63,7 @@ FEATURE_COLUMNS = [
 
 # Esta funcion sirve para saber donde esta el joblib (env MODEL_PATH o models/ por defecto)
 def get_model_path():
+    """No recibe nada. Devuelve un Path: MODEL_PATH si esta definida, si no models/churn_pipeline.joblib."""
     ruta = os.getenv("MODEL_PATH")
     if ruta:
         return Path(ruta)
@@ -68,4 +72,5 @@ def get_model_path():
 
 # Esta funcion sirve para saber donde esta model_metadata.json (al lado del joblib)
 def get_metadata_path():
+    """No recibe nada. Devuelve el Path de model_metadata.json, en la misma carpeta que el joblib."""
     return get_model_path().parent / "model_metadata.json"
