@@ -1,8 +1,12 @@
 """Contrato de inferencia de predict_churn (sin pasar por la API)."""
 
+import json
+
 import pytest
 
-from src.inference.predict import VERSION_PATH, predict_churn, risk_from_probability
+from src.config import get_metadata_path
+from src.inference import predict
+from src.inference.predict import get_metadata, get_threshold, predict_churn, risk_from_probability
 
 
 # Esta funcion sirve para comprobar que la prediccion trae los 4 campos con tipos y valores correctos
@@ -15,7 +19,8 @@ def test_predict_contract(sample_customer):
     assert isinstance(result["probability"], float)
     assert 0.0 <= result["probability"] <= 1.0
     assert result["risk_level"] in ["LOW", "MEDIUM", "HIGH"]
-    assert result["model_version"] == VERSION_PATH.read_text(encoding="utf-8").strip()
+    # la version sale de model_metadata.json, no de otro archivo
+    assert result["model_version"] == json.loads(get_metadata_path().read_text(encoding="utf-8"))["model_version"]
 
 
 # Esta funcion sirve para comprobar que el risk_level corresponde a la probabilidad
@@ -48,3 +53,38 @@ def test_missing_feature_raises_error(sample_customer):
     # pytest.raises: el test pasa solo si adentro se tira ValueError
     with pytest.raises(ValueError):
         predict_churn(sample_customer)
+
+
+# Esta funcion sirve para comprobar que con umbral 0.3 una probabilidad de 0.4 es CHURN (con 0.5 no)
+@pytest.mark.parametrize(
+    "umbral, proba, esperado",
+    [(0.3, 0.4, "CHURN"), (0.5, 0.4, "NO_CHURN"), (0.4, 0.4, "CHURN"), (0.226, 0.2, "NO_CHURN")],
+)
+def test_prediccion_usa_el_umbral_de_la_metadata(usar_modelo_falso, sample_customer, umbral, proba, esperado):
+    usar_modelo_falso(proba, {"model_version": "7", "threshold": umbral})
+    result = predict_churn(sample_customer)
+    assert result["prediction"] == esperado
+    assert result["model_version"] == "7"
+    # el risk_level sigue con sus cortes de siempre (0.30 / 0.70)
+    assert result["risk_level"] == risk_from_probability(proba)
+
+
+# Esta funcion sirve para comprobar que si la metadata no trae umbral se usa 0.5
+def test_sin_umbral_en_la_metadata_usa_0_5(usar_modelo_falso, sample_customer):
+    usar_modelo_falso(0.4, {"model_version": "7"})
+    assert get_threshold() == 0.5
+    assert predict_churn(sample_customer)["prediction"] == "NO_CHURN"
+    usar_modelo_falso(0.6, {"model_version": "7"})
+    assert predict_churn(sample_customer)["prediction"] == "CHURN"
+
+
+# Esta funcion sirve para comprobar que get_metadata lee el JSON de models/ y que falta -> FileNotFoundError
+def test_get_metadata_lee_el_json_y_falla_si_no_esta(monkeypatch, tmp_path):
+    monkeypatch.setattr(predict, "_metadata", None)
+    assert get_metadata()["model_name"] == "churn-classifier"
+    assert get_metadata()["threshold"] == get_threshold()
+
+    monkeypatch.setattr(predict, "_metadata", None)
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "churn_pipeline.joblib"))
+    with pytest.raises(FileNotFoundError, match="model_metadata.json"):
+        get_metadata()

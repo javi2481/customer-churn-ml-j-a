@@ -96,7 +96,7 @@ flowchart TD
 |---|---|---|
 | 1 | **1. Datos** (azul) | El CSV esta en DagsHub. Con `dvc pull` se baja a `data/raw/`. |
 | 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. Elige el umbral de decision con validacion cruzada en train y, si el candidato (logreg) pasa el quality gate en test, lo deja en el Model Registry y en `models/` como joblib, junto con `model_metadata.json` (umbral, run, commit y md5 del dataset) y `model_version.txt`. |
-| 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y devuelve `prediction`, `probability`, `risk_level` y `model_version` (leida de `model_version.txt`, no escrita a mano). |
+| 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y `model_metadata.json` y devuelve `prediction`, `probability`, `risk_level` y `model_version`. Un cliente es `CHURN` si su probabilidad llega al umbral de la metadata (no al 0.5 de siempre) y la version tambien sale de la metadata, no esta escrita a mano. |
 | 2 | **4. Tests** (violeta) | `pytest` prueba la carga del modelo, una prediccion valida, `/health`, `/predict` y entradas invalidas. |
 | 2 | **5. Docker** (celeste) | El Dockerfile arma la imagen con el modelo adentro y compose la levanta en el puerto 8000. Un healthcheck le pregunta a `/health` cada 30 segundos si la API esta sana. |
 | 2 | **Cliente** (rosa) | Llama a `/health` para ver si anda y a `/predict` para pedir la prediccion. |
@@ -109,7 +109,7 @@ La flecha gruesa es la union entre las dos entregas: el modelo que sale del entr
 |---|---|
 | Todo bien | `200` |
 | JSON mal (falta un campo, tipo o valor incorrecto, monto negativo) | `422` |
-| No esta el modelo | `503` |
+| No esta el modelo o `model_metadata.json` | `503` |
 
 ## Hasta ahora
 
@@ -302,9 +302,27 @@ API con FastAPI (Swagger en `/docs`):
 uvicorn app.main:app --reload --port 8000
 ```
 
-- `GET /health` — si el servicio responde y que version de modelo cargo (la lee de `models/model_version.txt`)
+- `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version`
+
+`prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` no usa ese umbral: corta siempre en 0.30 y 0.70.
+
+Ejemplo de `GET /health`: el `run_id` es el de DagsHub, el `git_commit` el del codigo con que se entreno y el `dataset_md5` el del `.dvc` del CSV.
+
+```json
+{
+  "status": "ok",
+  "model_loaded": true,
+  "model_version": "1",
+  "alias": "champion",
+  "run_id": "1446d8bff7954fb1b13421d142df3f38",
+  "git_commit": "217598048ff3c51ec221a5eb5100d8df813a179e",
+  "dataset_md5": "178571792c566f067e3d16b5fb913026",
+  "threshold": 0.22600251803082294,
+  "trained_at": "2026-11-29T16:33:13.566285+00:00"
+}
+```
 
 Los ejemplos de payload vienen del paquete de datos del curso (`examples/`).
 
@@ -313,7 +331,7 @@ Los ejemplos de payload vienen del paquete de datos del curso (`examples/`).
 `MonthlyCharges` y `TotalCharges` no pueden ser negativos.
 
 Si el JSON esta mal (falta un campo, tipo incorrecto, valor que no existe o monto negativo) la API devuelve `422`.
-Si no esta el modelo, `/health` y `/predict` devuelven `503`.
+Si no esta el modelo o `model_metadata.json`, `/health` y `/predict` devuelven `503` (y la API ni arranca).
 
 ## Tests
 
@@ -328,10 +346,10 @@ Que prueban (el prefijo dice la capa):
 | `test_data_schema.py` | columnas y tipos del dataset |
 | `test_features_preprocessing.py` | el preprocessing (faltantes, split sin target ni id) |
 | `test_inference_model.py` | que el modelo exista y se pueda cargar |
-| `test_inference_predict.py` | una prediccion valida, tipos de la respuesta y umbrales de `risk_level` |
-| `test_api_health.py` | `/health` y que la version informada sea la de `model_version.txt` |
-| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200) y montos negativos (422) |
-| `test_api_lifespan.py` | que la API cargue el modelo al arrancar y no arranque sin modelo |
+| `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
+| `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
+| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422) y el umbral de la metadata |
+| `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |

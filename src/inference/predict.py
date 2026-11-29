@@ -2,8 +2,9 @@
 
     python -m src.inference.predict examples/predict_request_valid.json
 
-Carga el joblib del candidato, predice churn y arma
+Carga el joblib y model_metadata.json (los dos de models/), predice churn y arma
 prediction / probability / risk_level / model_version.
+CHURN si la probabilidad llega al umbral de la metadata (no al 0.5 fijo).
 """
 
 from pathlib import Path
@@ -14,16 +15,17 @@ import json
 import joblib
 import pandas as pd
 
-from src.config import CARPETA_PROYECTO, FEATURE_COLUMNS, get_model_path
+from src.config import FEATURE_COLUMNS, get_metadata_path, get_model_path
 
-# version del Model Registry (churn-classifier); la escribe el train al lado del joblib
-VERSION_PATH = CARPETA_PROYECTO / "models" / "model_version.txt"
+# si la metadata no trae umbral, se usa el corte clasico
+UMBRAL_POR_DEFECTO = 0.5
 
 # LOW / MEDIUM / HIGH — umbrales del equipo (nos importa el recall)
 RISK_LOW_MAX = 0.30
 RISK_MEDIUM_MAX = 0.70
 
 _modelo = None
+_metadata = None
 
 
 # Esta funcion sirve para cargar el modelo desde el joblib
@@ -41,14 +43,34 @@ def get_model():
     return _modelo
 
 
-# Esta funcion sirve para leer la version del modelo que realmente esta en models/
+# Esta funcion sirve para leer model_metadata.json (version, umbral y linaje del modelo)
+def get_metadata():
+    """No recibe nada. Devuelve el dict del JSON que dejo el train al lado del joblib.
+
+    Lo deja en memoria. Si el archivo no esta levanta FileNotFoundError.
+    """
+    global _metadata
+    if _metadata is None:
+        ruta = get_metadata_path()
+        if not ruta.exists():
+            raise FileNotFoundError(
+                f"No esta model_metadata.json en {ruta}. "
+                "Corre primero: python -m src.training.train"
+            )
+        _metadata = json.loads(ruta.read_text(encoding="utf-8"))
+    return _metadata
+
+
+# Esta funcion sirve para saber que version del modelo esta en models/
 def get_model_version():
-    if not VERSION_PATH.exists():
-        raise FileNotFoundError(
-            f"No esta la version del modelo en {VERSION_PATH}. "
-            "Corre primero: python -m src.training.train"
-        )
-    return VERSION_PATH.read_text(encoding="utf-8").strip()
+    """No recibe nada. Devuelve la version (ej. "1") que dice la metadata."""
+    return get_metadata()["model_version"]
+
+
+# Esta funcion sirve para saber desde que probabilidad un cliente cuenta como CHURN
+def get_threshold():
+    """No recibe nada. Devuelve el umbral de la metadata (0.5 si la metadata no lo trae)."""
+    return get_metadata().get("threshold", UMBRAL_POR_DEFECTO)
 
 
 # Esta funcion sirve para pasar la probabilidad a LOW / MEDIUM / HIGH
@@ -62,7 +84,11 @@ def risk_from_probability(probability):
 
 # Esta funcion sirve para predecir el churn de un cliente con el pipeline completo
 def predict_churn(features: dict) -> dict:
-    """Devuelve el dict de respuesta de la API."""
+    """Recibe el dict con las 19 features. Devuelve el dict de respuesta de la API.
+
+    CHURN si la probabilidad es >= al umbral de la metadata.
+    Si falta una feature levanta ValueError; si falta el modelo o la metadata, FileNotFoundError.
+    """
     modelo = get_model()
 
     faltan = [c for c in FEATURE_COLUMNS if c not in features]
@@ -70,12 +96,11 @@ def predict_churn(features: dict) -> dict:
         raise ValueError(f"Faltan features: {faltan}")
 
     X = pd.DataFrame([{c: features[c] for c in FEATURE_COLUMNS}])
-    pred = int(modelo.predict(X)[0])
     # clase 1 = se va (churn)
     proba = float(modelo.predict_proba(X)[0, 1])
 
     return {
-        "prediction": "CHURN" if pred == 1 else "NO_CHURN",
+        "prediction": "CHURN" if proba >= get_threshold() else "NO_CHURN",
         "probability": round(proba, 6),
         "risk_level": risk_from_probability(proba),
         "model_version": get_model_version(),

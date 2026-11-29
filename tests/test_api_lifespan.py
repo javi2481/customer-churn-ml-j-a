@@ -31,3 +31,28 @@ def test_arranque_sin_modelo_falla(monkeypatch, tmp_path):
     with pytest.raises(FileNotFoundError):
         with TestClient(app):
             pass
+
+
+# Esta funcion sirve para comprobar que arrancar la API tambien carga la metadata
+def test_arranque_carga_la_metadata(monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(predict, "_metadata", None)
+    with TestClient(app):
+        assert predict._metadata is not None
+
+
+# Esta funcion sirve para comprobar que con el joblib pero sin metadata la API no arranca
+def test_arranque_sin_metadata_falla(monkeypatch, tmp_path):
+    import shutil
+
+    from app.main import app
+    from src.config import get_model_path
+
+    shutil.copy(get_model_path(), tmp_path / "churn_pipeline.joblib")
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "churn_pipeline.joblib"))
+    monkeypatch.setattr(predict, "_modelo", None)
+    monkeypatch.setattr(predict, "_metadata", None)
+    with pytest.raises(FileNotFoundError, match="model_metadata.json"):
+        with TestClient(app):
+            pass

@@ -57,8 +57,16 @@ class PredictResponse(BaseModel):
     model_version: str
 
 
-# Esta clase sirve para definir la respuesta de /health
+# Esta clase sirve para definir la respuesta de /health (estado y linaje del modelo cargado)
 class HealthResponse(BaseModel):
+    """Todo lo que no es status/model_loaded sale de models/model_metadata.json."""
+
     status: str
     model_loaded: bool
     model_version: str | None = None
+    alias: str | None = None
+    run_id: str | None = None
+    git_commit: str | None = None
+    dataset_md5: str | None = None
+    threshold: float | None = None
+    trained_at: str | None = None
