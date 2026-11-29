@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
-from src.inference.predict import FEATURE_COLUMNS
+from src.config import FEATURE_COLUMNS
 
 # monitoring/ -> raiz del repo
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent

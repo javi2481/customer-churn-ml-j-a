@@ -16,13 +16,13 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
+from src.config import get_model_path
 from src.data import load_data, split_data
 from src.evaluation import evaluate_model, print_metrics
 from src.features import build_preprocessor
 
 # src/training/ -> raiz del repo
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent.parent
-MODEL_PATH = CARPETA_PROYECTO / "models" / "churn_pipeline.joblib"
 VERSION_PATH = CARPETA_PROYECTO / "models" / "model_version.txt"
 MLRUNS_PATH = CARPETA_PROYECTO / "mlruns"
 
@@ -173,9 +173,10 @@ def main():
     print("Run de origen:", run_id_candidato)
 
     # joblib del candidato (mismo que el run logreg_C1)
-    MODEL_PATH.parent.mkdir(exist_ok=True)
-    joblib.dump(pipe_candidato, MODEL_PATH)
-    print("Candidato guardado:", MODEL_PATH)
+    model_path = get_model_path()
+    model_path.parent.mkdir(exist_ok=True)
+    joblib.dump(pipe_candidato, model_path)
+    print("Candidato guardado:", model_path)
 
     # la version del Registry va al lado del joblib, asi la API informa la real
     VERSION_PATH.write_text(str(registrada.version), encoding="utf-8")

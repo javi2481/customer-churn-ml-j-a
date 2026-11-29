@@ -14,35 +14,10 @@ import json
 import joblib
 import pandas as pd
 
-# src/inference/ -> raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent.parent
-MODEL_PATH = CARPETA_PROYECTO / "models" / "churn_pipeline.joblib"
+from src.config import CARPETA_PROYECTO, FEATURE_COLUMNS, get_model_path
 
 # version del Model Registry (churn-classifier); la escribe el train al lado del joblib
 VERSION_PATH = CARPETA_PROYECTO / "models" / "model_version.txt"
-
-# columnas de X en el train (sin customerID ni Churn)
-FEATURE_COLUMNS = [
-    "gender",
-    "SeniorCitizen",
-    "Partner",
-    "Dependents",
-    "tenure",
-    "PhoneService",
-    "MultipleLines",
-    "InternetService",
-    "OnlineSecurity",
-    "OnlineBackup",
-    "DeviceProtection",
-    "TechSupport",
-    "StreamingTV",
-    "StreamingMovies",
-    "Contract",
-    "PaperlessBilling",
-    "PaymentMethod",
-    "MonthlyCharges",
-    "TotalCharges",
-]
 
 # LOW / MEDIUM / HIGH — umbrales del equipo (nos importa el recall)
 RISK_LOW_MAX = 0.30
@@ -56,12 +31,13 @@ def get_model():
     """Lo deja en memoria para no leerlo en cada request."""
     global _modelo
     if _modelo is None:
-        if not MODEL_PATH.exists():
+        ruta = get_model_path()
+        if not ruta.exists():
             raise FileNotFoundError(
-                f"No esta el modelo en {MODEL_PATH}. "
+                f"No esta el modelo en {ruta}. "
                 "Corre primero: python -m src.training.train"
             )
-        _modelo = joblib.load(MODEL_PATH)
+        _modelo = joblib.load(ruta)
     return _modelo
 
 
