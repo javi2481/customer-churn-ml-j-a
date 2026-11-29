@@ -361,6 +361,9 @@ Que prueban (el prefijo dice la capa):
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
 
+- `pytest -m "not lento"` — la vuelta rapida mientras se trabaja (~3 s): se saltea los tests que entrenan el modelo de verdad (`test_main_*` de `test_training_train.py`, ~1 min)
+- `pytest` — corre todo, lo mismo que hace el CI
+
 ## Docker
 
 La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo adentro. No hace falta entrenar ni bajar nada con DVC.

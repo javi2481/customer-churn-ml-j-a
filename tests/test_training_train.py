@@ -155,6 +155,7 @@ def test_version_nueva_es_solo_candidate(tmp_path):
 
 
 # Esta funcion sirve para comprobar que el entrenamiento escribe la metadata con las 13 claves
+@pytest.mark.lento
 def test_main_escribe_metadata_con_las_13_claves(entrenado):
     meta = entrenado["metadata"]
     assert set(meta) == CLAVES_METADATA
@@ -166,6 +167,7 @@ def test_main_escribe_metadata_con_las_13_claves(entrenado):
 
 
 # Esta funcion sirve para comprobar que el umbral guardado cumple el recall minimo y el gate
+@pytest.mark.lento
 def test_main_guarda_umbral_y_metricas_que_cumplen_el_gate(entrenado):
     meta = entrenado["metadata"]
     assert 0 < meta["threshold"] < 1
@@ -174,11 +176,13 @@ def test_main_guarda_umbral_y_metricas_que_cumplen_el_gate(entrenado):
 
 
 # Esta funcion sirve para comprobar que la metadata guarda el md5 del dataset (el mismo del .dvc)
+@pytest.mark.lento
 def test_main_guarda_el_md5_del_dataset(entrenado):
     assert entrenado["metadata"]["dataset_md5"] == md5_del_dvc()
 
 
 # Esta funcion sirve para comprobar que el registry tiene la version, sus tags y los dos alias
+@pytest.mark.lento
 def test_main_registra_version_alias_y_tags(entrenado):
     cliente = entrenado["cliente"]
     meta = entrenado["metadata"]
@@ -194,6 +198,7 @@ def test_main_registra_version_alias_y_tags(entrenado):
 
 
 # Esta funcion sirve para comprobar que los runs siguen con las metricas a 0.5 y suman las del umbral
+@pytest.mark.lento
 def test_main_loguea_metricas_a_0_5_y_al_umbral(entrenado):
     metricas = entrenado["cliente"].get_run(entrenado["metadata"]["run_id"]).data.metrics
     for clave in ("accuracy", "precision", "recall", "f1", "roc_auc"):
@@ -203,6 +208,7 @@ def test_main_loguea_metricas_a_0_5_y_al_umbral(entrenado):
 
 
 # Esta funcion sirve para comprobar que deja el joblib y la metadata, y ya no model_version.txt
+@pytest.mark.lento
 def test_main_deja_joblib_y_metadata_sin_version_txt(entrenado):
     carpeta_modelo = entrenado["carpeta"] / "models"
     assert (carpeta_modelo / "churn_pipeline.joblib").exists()
@@ -212,6 +218,7 @@ def test_main_deja_joblib_y_metadata_sin_version_txt(entrenado):
 
 
 # Esta funcion sirve para comprobar que si el gate falla no queda ningun artefacto
+@pytest.mark.lento
 def test_main_con_gate_fallido_no_escribe_nada(tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", (tmp_path / "mlruns").as_uri())
     monkeypatch.setenv("MODEL_PATH", str(tmp_path / "models" / "churn_pipeline.joblib"))
