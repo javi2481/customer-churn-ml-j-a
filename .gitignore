@@ -2,9 +2,8 @@
 .env
 __pycache__/
 .ipynb_checkpoints/
-models/*.joblib
-models/model_version.txt
 mlruns/
 .venv-monitoring/
 # reportes generados por monitoring/drift_report.py
 reports/
+/models

@@ -299,24 +299,26 @@ Que prueban:
 - `test_metrics.py` — que `/metrics` responda y que las metricas suban con cada request
 - `test_traffic.py` — el generador de trafico y la demora simulada
 
-Para correrlos hace falta el dataset (`dvc pull`) y el modelo (`python -m src.training.train`).
+Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
 
 ## Docker
 
-> **Importante:** el modelo va adentro de la imagen y no se sube a Git. Si no se entrena antes, `docker compose up --build` falla porque no encuentra la carpeta `models/`.
-
-Primero hay que generarlo:
+La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo adentro. No hace falta entrenar ni bajar nada con DVC.
 
 ```bash
-dvc pull
-python -m src.training.train
+docker compose up
 ```
 
-Levantar la API:
+`compose.yaml` apunta a `ghcr.io/javi2481/customer-churn-ml-j-a:latest`. Si la imagen todavia no esta publicada, Docker la arma desde el `Dockerfile`.
+
+Para armarla con el codigo y el modelo locales:
 
 ```bash
+dvc pull                   # baja datos y modelo desde DagsHub
 docker compose up --build
 ```
+
+El modelo (`models/`) esta versionado con DVC, igual que los datos: no hace falta entrenar para tenerlo. Si se reentrena (`python -m src.training.train`), hay que subir la version nueva con `dvc add models` y `dvc push`.
 
 Probarla (en otra terminal):
 
@@ -341,6 +343,28 @@ Ver logs y apagar:
 docker compose logs
 docker compose down
 ```
+
+## CI/CD (GitHub Actions)
+
+Dos workflows en `.github/workflows/`:
+
+| Workflow | Cuando corre | Que hace |
+|---|---|---|
+| `ci.yml` | en cada push a `main` y en cada PR | `dvc pull` (datos y modelo), `pytest`, arma la imagen y prueba `/health` y `/predict` |
+| `release.yml` | al subir un tag `vX.Y.Z` | corre los tests, publica la imagen en GHCR y crea el release en GitHub |
+
+La imagen se publica con tres tags: la version (`1.0.0`), la version corta (`1.0`) y `latest`. Lleva el modelo que esta en DVC, con su version del Model Registry (label `model.version`).
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+```bash
+docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
+```
+
+Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
 ## Observabilidad (entrega final)
 
@@ -379,7 +403,7 @@ docker compose logs api
 ### Prometheus y Grafana
 
 ```bash
-docker compose -f compose.yaml -f compose.monitoring.yaml up --build
+docker compose -f compose.yaml -f compose.monitoring.yaml up
 ```
 
 - Prometheus: http://localhost:9090 (en *Status → Target health* el `ml-api` tiene que estar `UP`)
@@ -461,3 +485,5 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - Logs con `request_id`, duracion y version del modelo.
 - Metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
+- Modelo versionado con DVC.
+- CI con GitHub Actions y release con la imagen publicada en GHCR.

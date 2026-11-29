@@ -1,7 +1,11 @@
 # Entrega 2: levantar la API con Docker Compose.
-#   docker compose up --build
+#   docker compose up          -> baja la imagen publicada en GHCR (ya trae el modelo)
+#   docker compose up --build  -> la arma con el codigo y el modelo locales
 services:
   api:
+    # imagen que publica el release (.github/workflows/release.yml).
+    # Si todavia no existe en GHCR, Docker la arma desde el Dockerfile
+    image: ghcr.io/javi2481/customer-churn-ml-j-a:latest
     build: .
     ports:
       - "8000:8000"

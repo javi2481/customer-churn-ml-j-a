@@ -1,0 +1,54 @@
+# CI (consigna, Entrega Final): en cada push a main y en cada PR
+# corre los tests y arma la imagen de Docker.
+# El modelo y los datos no estan en Git: se bajan con DVC desde DagsHub
+# (asi se prueba el mismo modelo que esta en produccion, con su version del Registry).
+# Necesita el secret DAGSHUB_TOKEN (Settings -> Secrets and variables -> Actions).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          # la misma version que el Dockerfile
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Bajar datos y modelo (DVC + DagsHub)
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+          dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+          dvc pull
+
+      - name: Tests
+        run: pytest
+
+      - name: Armar la imagen
+        run: docker build -t churn-api:ci .
+
+      # prueba de humo: que la imagen arranque y responda
+      - name: Probar la imagen
+        run: |
+          docker run -d --name api -p 8000:8000 churn-api:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 1; done
+          curl -sf http://localhost:8000/health
+          curl -sf -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d @examples/predict_request_valid.json
+
+      - name: Logs de la API (si algo fallo)
+        if: failure()
+        run: docker logs api || true
