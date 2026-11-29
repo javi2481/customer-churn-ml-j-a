@@ -37,6 +37,9 @@ CATEGORICAS_DRIFT = ["SeniorCitizen"] + CATEGORICAS
 
 # Esta funcion sirve para leer un CSV y quedarse solo con las features del modelo
 def cargar_features(path):
+    """Recibe la ruta de un CSV. Devuelve un DataFrame solo con las features del modelo.
+    TotalCharges vacio queda como NaN. Si el archivo no esta levanta FileNotFoundError (falta dvc pull).
+    """
     if not path.exists():
         raise FileNotFoundError(f"No esta {path}. Corre primero: dvc pull")
     df = pd.read_csv(path)
@@ -47,6 +50,10 @@ def cargar_features(path):
 
 # Esta funcion sirve para sacar del reporte de Evidently que columnas tienen drift
 def resumen_drift(report):
+    """Recibe el reporte de Evidently ya corrido. Devuelve un dict con cuantas columnas tienen drift
+    y una lista por columna (tipo, test, score, drift), primero las que tienen drift.
+    Ejemplo: resumen_drift(report)["columnas_con_drift"] -> 11
+    """
     resultado = report.as_dict()
     for metrica in resultado["metrics"]:
         if metrica["metric"] == "DataDriftTable":
@@ -76,6 +83,10 @@ def resumen_drift(report):
 
 # Esta funcion sirve para generar el reporte de drift y guardarlo en reports/
 def main():
+    """No recibe nada: lee el historico (referencia) y el lote de produccion (actual).
+    Deja reports/drift_report.html y reports/drift_summary.json e imprime el resumen por consola.
+    Si falta algun CSV levanta FileNotFoundError.
+    """
     reference = cargar_features(REFERENCE_PATH)
     current = cargar_features(CURRENT_PATH)
     print(f"Referencia: {len(reference)} filas | Actual: {len(current)} filas")

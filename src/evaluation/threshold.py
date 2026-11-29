@@ -11,7 +11,12 @@ from sklearn.metrics import precision_recall_curve
 
 # Esta funcion sirve para elegir el umbral con mayor precision que cumpla el recall minimo
 def elegir_umbral(y_true, y_score, recall_minimo=0.75):
-    """Si hay empate de precision, gana el umbral mas alto."""
+    """Recibe las clases reales (0/1) y las probabilidades de churn.
+    Devuelve el umbral con mayor precision que todavia detecta al menos recall_minimo de los que se van.
+    Si hay empate de precision, gana el umbral mas alto.
+    Si no hay positivos o ningun umbral llega al recall, levanta ValueError.
+    Ejemplo: elegir_umbral(y, p, recall_minimo=0.80) -> 0.226
+    """
     if sum(y_true) == 0:
         raise ValueError("No hay positivos en y_true: no se puede elegir un umbral")
 

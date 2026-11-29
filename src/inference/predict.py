@@ -30,7 +30,9 @@ _metadata = None
 
 # Esta funcion sirve para cargar el modelo desde el joblib
 def get_model():
-    """Lo deja en memoria para no leerlo en cada request."""
+    """No recibe nada. Devuelve el Pipeline del joblib (ruta de MODEL_PATH o models/).
+    Lo deja en memoria para no leerlo en cada request. Si no esta levanta FileNotFoundError.
+    """
     global _modelo
     if _modelo is None:
         ruta = get_model_path()
@@ -131,6 +133,9 @@ def predict_churn(features: dict) -> dict:
 
 # Esta funcion sirve para predecir desde consola a partir de un archivo JSON
 def main():
+    """Lee de consola la ruta de un JSON con un cliente e imprime la prediccion.
+    Ejemplo: python -m src.inference.predict examples/predict_request_valid.json
+    """
     parser = argparse.ArgumentParser(description="Predice churn desde un JSON.")
     parser.add_argument(
         "json_path",

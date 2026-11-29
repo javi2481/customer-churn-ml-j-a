@@ -38,6 +38,10 @@ def puntuar_lote(df: pd.DataFrame) -> pd.DataFrame:
 
 # Esta funcion sirve para correr el scoring desde consola
 def main(args=None):
+    """Recibe los argumentos de consola (--input, --output); args sirve para llamarla desde los tests.
+    Escribe el CSV de salida e imprime cuantos clientes se puntuaron.
+    Si falta una feature levanta ValueError antes de escribir nada.
+    """
     parser = argparse.ArgumentParser(description="Predice churn para un CSV de clientes.")
     parser.add_argument("--input", type=Path, default=SCORING_CSV)
     parser.add_argument("--output", type=Path, default=SALIDA_CSV)

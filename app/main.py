@@ -18,7 +18,9 @@ from src.inference.predict import get_metadata, get_model, predict_churn
 # Esta funcion sirve para cargar el modelo y su metadata cuando arranca la API
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Si falta el joblib o model_metadata.json la API no arranca (FileNotFoundError)."""
+    """Corre una vez al arrancar la API: carga el joblib y model_metadata.json y loguea la version.
+    Si falta alguno levanta FileNotFoundError y la API no arranca (mejor que arrancar rota).
+    """
     get_model()
     metadata = get_metadata()
     log_startup(metadata["model_version"])
@@ -50,6 +52,10 @@ def health():
 # Esta funcion sirve para recibir un cliente, validarlo y devolver la prediccion de churn
 @app.post("/predict", response_model=PredictResponse)
 def predict(payload: CustomerFeatures, request: Request):
+    """Recibe el JSON del cliente (ya validado por CustomerFeatures) y devuelve la prediccion.
+    Deja el resultado en el log, en las metricas y, si REQUEST_LOG_PATH esta, en el JSONL.
+    Sin modelo o metadata responde 503; si falta una feature, 422.
+    """
     try:
         features = payload.model_dump()
         resultado = predict_churn(features)

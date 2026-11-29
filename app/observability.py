@@ -82,6 +82,10 @@ SIMULATED_DELAY = float(os.getenv("SIMULATED_DELAY", "0"))
 # Esta funcion sirve para darle un request_id a cada request y loguear cuanto tardo
 async def log_requests(request: Request, call_next):
     # Prometheus pide /metrics cada pocos segundos: no lo logueamos ni contamos
+    """Middleware: recibe cada request y la funcion que lo atiende. Devuelve la respuesta con el header X-Request-ID.
+    Le pone un request_id, mide cuanto tarda, suma las metricas y deja una linea en el log.
+    Si el endpoint explota, loguea el error con status 500 y lo vuelve a lanzar. /metrics no se cuenta.
+    """
     if request.url.path == "/metrics":
         return await call_next(request)
 
@@ -131,6 +135,9 @@ async def log_requests(request: Request, call_next):
 
 # Esta funcion sirve para dejar en el log el resultado de una prediccion
 def log_prediction(request: Request, resultado: dict):
+    """Recibe el request (para el request_id) y el resultado de predict_churn. No devuelve nada.
+    Escribe una linea en el log y suma la prediccion y su probabilidad a las metricas de Prometheus.
+    """
     logger.info(
         "request_id=%s prediction=%s probability=%s model_version=%s",
         request.state.request_id, resultado["prediction"],
@@ -170,17 +177,24 @@ def guardar_request(request: Request, features: dict, resultado: dict):
 
 # Esta funcion sirve para dejar en el log y en las metricas que version de modelo arranco
 def log_startup(model_version: str):
+    """Recibe la version del modelo cargado. No devuelve nada.
+    Lo deja en el log y pone ml_model_info{model_version=...} en 1 para que Grafana muestre que modelo esta en uso.
+    """
     logger.info("startup ok model_version=%s", model_version)
     MODEL_INFO.labels(model_version=model_version).set(1)
 
 
 # Esta funcion sirve para devolver las metricas en el formato que lee Prometheus
 def metrics():
+    """No recibe nada. Devuelve todas las metricas en texto plano, el formato que lee Prometheus."""
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 # Esta funcion sirve para enganchar la observabilidad a la API
 def setup_observability(app: FastAPI):
+    """Recibe la app de FastAPI. No devuelve nada.
+    Le agrega el middleware de logs y metricas y la ruta GET /metrics (fuera de Swagger).
+    """
     app.middleware("http")(log_requests)
     # fuera de Swagger: es para Prometheus, no para los usuarios de la API
     app.add_api_route("/metrics", metrics, methods=["GET"], include_in_schema=False)

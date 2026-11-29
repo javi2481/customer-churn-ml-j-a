@@ -15,6 +15,9 @@ from src.config import NUMERICAS
 # Esta funcion sirve para armar el preprocessing (imputar, escalar, one-hot) segun las columnas de X
 def build_preprocessor(X):
     # el resto de columnas de X son categoricas
+    """Recibe X (para saber que columnas trae). Devuelve un ColumnTransformer sin entrenar.
+    Numericas: mediana + escalado. Categoricas (el resto): moda + one-hot; una categoria nueva se ignora en vez de fallar.
+    """
     categoricas = [c for c in X.columns if c not in NUMERICAS]
 
     # Numericas: mediana + escalado

@@ -8,100 +8,88 @@ Prediccion de abandono de clientes (churn).
 | **Materia** | Laboratorio de Mineria de Datos |
 | **Año / cuatrimestre** | 2026 — 2.º cuatrimestre |
 | **Equipo** | Rodolfo Berrone y Andrea Romeo |
-| **Entrega** | 2da entrega (tag `entrega-2`) · con las correcciones de la devolucion en el tag `entrega-2-correccion` · la 1ra esta en el tag `entrega-1` |
+| **Entrega** | Entrega final · las anteriores estan en los tags `entrega-1`, `entrega-2` y `entrega-2-correccion` |
 
 Clasificacion binaria: estimar si un cliente de telecomunicaciones se va (`Churn`).
 
-## Como funciona (entrega 1 + entrega 2)
+## En 5 lineas
 
-Asi viaja un cliente desde los datos hasta la respuesta de la API.
-Arriba esta lo de la entrega 1 y abajo lo que se sumo en la entrega 2.
+1. **Problema:** una telco pierde clientes y quiere llamar antes a los que estan por irse. El modelo marca a cada cliente como `CHURN` o `NO_CHURN`, con su probabilidad y un nivel de riesgo.
+2. **Que priorizamos:** el recall (no dejar pasar a los que se van), por eso el umbral no es 0.5 sino 0,226, elegido con validacion cruzada.
+3. **Probarlo:** `docker compose up` y `POST /predict` con un JSON de `examples/` (ver [Docker](#docker)).
+4. **Reproducirlo:** `pip install -r requirements.txt`, `dvc pull`, `pytest` y `python -m src.training.train` (ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)).
+5. **Operarlo:** logs, metricas, Grafana y drift en [Observabilidad](#observabilidad-entrega-final); muchos clientes de una vez con `python -m scripts.score_batch`.
+
+## Como funciona
+
+Asi viajan los datos de punta a punta: del CSV al modelo, del modelo a la API y de la API al monitoreo.
 
 ```mermaid
-flowchart TD
-    subgraph E1["Entrega 1"]
-        direction TB
-        subgraph DATOS["1. Datos"]
-            A[("DagsHub<br/>customer_churn_historical.csv")]
-            B["data/raw/<br/>dataset local"]
-        end
-
-        subgraph ENTRENAMIENTO["2. Entrenamiento"]
-            C["src/data<br/>split 80/20"]
-            D["src/features<br/>impute + one-hot + scale"]
-            E["src/training/train.py<br/>6 runs"]
-            F[("MLflow<br/>runs + Model Registry<br/>churn-classifier")]
-            G[/"models/churn_pipeline.joblib<br/>+ model_metadata.json"/]
-        end
+flowchart LR
+    subgraph DATOS["1. Datos (DVC + DagsHub)"]
+        A[("data/raw/<br/>historico con Churn")]
+        A2[("data/production/ y<br/>data/scoring/<br/>clientes nuevos")]
     end
 
-    subgraph E2["Entrega 2"]
-        direction TB
-        subgraph API["3. API de inferencia"]
-            H["src/inference/predict.py<br/>carga el modelo y calcula risk_level"]
-            I["app/schemas.py<br/>Pydantic valida el JSON"]
-            J["app/main.py<br/>FastAPI"]
-        end
-
-        subgraph TESTS["4. Tests"]
-            K["pytest<br/>30 tests"]
-        end
-
-        subgraph DOCKER["5. Docker"]
-            L["Dockerfile<br/>imagen con el modelo adentro"]
-            M["compose.yaml<br/>puerto 8000 + healthcheck"]
-        end
-
-        N(["Cliente<br/>curl o Swagger /docs"])
+    subgraph TRAIN["2. Entrenamiento"]
+        B["src/training/train.py<br/>split, preprocessing,<br/>6 runs, umbral por CV,<br/>quality gate"]
+        C[("MLflow en DagsHub<br/>runs + Registry<br/>churn-classifier")]
     end
 
-    A -->|dvc pull| B
-    B --> C --> D --> E
-    E -->|registra| F
-    E -->|guarda el candidato| G
-    G ==>|la API usa este modelo| H
-    I --> J
-    H --> J
-    J -.->|prueba| K
-    J --> L --> M
-    M -->|GET /health| N
-    M -->|POST /predict| N
+    subgraph MODELO["3. Modelo (DVC)"]
+        D[/"models/<br/>churn_pipeline.joblib<br/>+ model_metadata.json"/]
+    end
+
+    subgraph USO["4. Uso del modelo"]
+        E["app/ (FastAPI)<br/>/health y /predict"]
+        F["scripts/score_batch.py<br/>lote a CSV"]
+    end
+
+    subgraph MONITOREO["5. Monitoreo"]
+        G["logs con request_id<br/>+ logs/requests.jsonl"]
+        H["/metrics -> Prometheus<br/>-> Grafana + alertas"]
+        I["monitoring/drift_report.py<br/>Evidently"]
+    end
+
+    J(["GitHub Actions<br/>tests + imagen<br/>-> GHCR"])
+
+    A --> B
+    B -->|registra| C
+    B -->|si pasa el gate| D
+    D --> E
+    D --> F
+    A2 --> F
+    E --> G
+    E --> H
+    A --> I
+    A2 --> I
+    D -.->|va adentro de la imagen| J
 
     classDef datos fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef train fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef api fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef tests fill:#f3e8ff,stroke:#9333ea,color:#581c87
-    classDef docker fill:#cffafe,stroke:#0891b2,color:#164e63
-    classDef cliente fill:#fce7f3,stroke:#db2777,color:#831843
+    classDef modelo fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef uso fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef mon fill:#f3e8ff,stroke:#9333ea,color:#581c87
+    classDef ci fill:#cffafe,stroke:#0891b2,color:#164e63
 
-    class A,B datos
-    class C,D,E,F,G train
-    class H,I,J api
-    class K tests
-    class L,M docker
-    class N cliente
-
-    style E1 fill:#f8fafc,stroke:#334155,stroke-width:2px,stroke-dasharray:6 4,color:#0f172a
-    style E2 fill:#fffbeb,stroke:#92400e,stroke-width:2px,stroke-dasharray:6 4,color:#78350f
-    style DATOS fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style ENTRENAMIENTO fill:#f0fdf4,stroke:#16a34a,color:#14532d
-    style API fill:#fffbeb,stroke:#d97706,color:#78350f
-    style TESTS fill:#faf5ff,stroke:#9333ea,color:#581c87
-    style DOCKER fill:#ecfeff,stroke:#0891b2,color:#164e63
+    class A,A2 datos
+    class B,C train
+    class D modelo
+    class E,F uso
+    class G,H,I mon
+    class J ci
 ```
 
 ### Que hace cada parte
 
-| Entrega | Parte | Que hace |
+| Parte | Donde | Que hace |
 |---|---|---|
-| 1 | **1. Datos** (azul) | El CSV esta en DagsHub. Con `dvc pull` se baja a `data/raw/`. |
-| 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. Elige el umbral de decision con validacion cruzada en train y, si el candidato (logreg) pasa el quality gate en test, lo deja en el Model Registry y en `models/` como joblib, junto con `model_metadata.json` (version, umbral, run, commit y md5 del dataset). |
-| 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y `model_metadata.json` y devuelve `prediction`, `probability`, `risk_level` y `model_version`. Un cliente es `CHURN` si su probabilidad llega al umbral de la metadata (no al 0.5 de siempre) y la version tambien sale de la metadata, no esta escrita a mano. |
-| 2 | **4. Tests** (violeta) | `pytest` prueba la carga del modelo, una prediccion valida, `/health`, `/predict` y entradas invalidas. |
-| 2 | **5. Docker** (celeste) | El Dockerfile arma la imagen con el modelo adentro y compose la levanta en el puerto 8000. Un healthcheck le pregunta a `/health` cada 30 segundos si la API esta sana. |
-| 2 | **Cliente** (rosa) | Llama a `/health` para ver si anda y a `/predict` para pedir la prediccion. |
-
-La flecha gruesa es la union entre las dos entregas: el modelo que sale del entrenamiento (entrega 1) es el que usa la API (entrega 2).
+| **1. Datos** | `data/` (con `dvc pull`) | El historico (con `Churn`) entrena el modelo. Los lotes sin `Churn` simulan produccion: uno se compara para el drift y el otro se predice por lote. |
+| **2. Entrenamiento** | `src/` | `train.py` separa train/test, preprocesa, corre 6 modelos y los anota en MLflow. Elige el umbral con validacion cruzada solo en train y, si el candidato (logreg) pasa el quality gate en test, lo registra en el Registry con tags y alias. |
+| **3. Modelo** | `models/` (con `dvc pull`) | El Pipeline entrenado y `model_metadata.json`, la unica fuente de version, umbral y linaje (run, commit, md5 del dataset). |
+| **4. Uso** | `app/`, `scripts/score_batch.py` | La API valida el JSON con Pydantic y devuelve `prediction`, `probability`, `risk_level` y `model_version`. El scoring por lote hace lo mismo para un CSV entero, con la misma funcion. |
+| **5. Monitoreo** | `app/observability.py`, `monitoring/` | Logs con `request_id`, metricas para Prometheus y Grafana con alertas, log JSONL de requests y reporte de drift con Evidently. |
+| **CI/CD** | `.github/workflows/` | En cada PR: `dvc pull`, tests, imagen y prueba de `/health` y `/predict`. Con un tag `vX.Y.Z`: publica la imagen en GHCR. |
 
 ### Que devuelve la API
 
@@ -555,22 +543,30 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - Sumamos metricas al lab: latencia por endpoint, requests en curso, distribucion de la probabilidad y version del modelo.
 - La latencia de `/predict` solo cuenta las predicciones que salieron bien: un `422` tarda casi nada y bajaria el p95.
 
+## Limitaciones conocidas
+
+- **No sabemos si el modelo acierta en produccion.** Los lotes nuevos no traen `Churn`: el drift muestra que los clientes cambiaron (11 de 19 columnas), pero no si el modelo empeoro. Hace falta esperar las etiquetas reales.
+- **Umbral bajo a proposito.** Con 0,226 el modelo encuentra 77 % de los que se van, pero de cada 100 que marca como `CHURN` solo unos 47 se van de verdad. Sirve si llamar de mas es barato.
+- **Recall cerca del minimo.** En test da 0,769 contra un minimo de 0,75: con datos nuevos puede quedar abajo.
+- **El drift se corre a mano.** No hay un proceso que lo dispare solo ni que lea `logs/requests.jsonl` automaticamente.
+- **Reentrenar es manual** (train, `dvc push`, PR) y el alias `champion` se promueve a mano.
+- **Alertas con ventanas cortas** (1 a 2 minutos) para poder mostrarlas en el video; en un servicio real serian mas largas.
+
 ## Estado actual
 
-- Notebooks de EDA y exploracion terminados.
-- Entrenamiento reproducible desde consola.
-- Preprocesamiento separado en modulos.
-- MLflow y Model Registry integrados.
-- Dataset versionado con DVC.
-- Dataset almacenado en DagsHub mediante remote DVC.
-- Inferencia por consola + API `/health` y `/predict` (FastAPI), con el umbral de decision de la metadata (0.226).
-- Tests con pytest (API y logica de inferencia).
-- API en Docker y Docker Compose, con healthcheck.
-- Version, umbral y linaje del modelo leidos de `model_metadata.json` (no fijos en el codigo); `/health` los muestra.
-- Entrenamiento con trazabilidad: umbral por validacion cruzada, quality gate, tags y alias en el Registry, `model_metadata.json`.
-- `TotalCharges` opcional en la API, igual que en el pipeline.
-- Logs con `request_id`, duracion y version del modelo.
-- Metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
+Hecho:
+
+- EDA y comparacion de modelos en notebooks; entrenamiento reproducible desde consola, separado en modulos.
+- Dataset y modelo versionados con DVC en DagsHub; experimentos y Model Registry en MLflow (DagsHub).
+- Trazabilidad: umbral por validacion cruzada, quality gate, tags y alias en el Registry y `model_metadata.json`, que `/health` muestra.
+- API `/health` y `/predict` (FastAPI) en Docker Compose con healthcheck; scoring por lote con el mismo modelo.
+- Tests con pytest para cada capa (datos, features, entrenamiento, umbral, inferencia, API, scripts y monitoreo).
+- Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
-- Modelo versionado con DVC.
-- CI con GitHub Actions y release con la imagen publicada en GHCR.
+- CI con GitHub Actions; workflow de release a GHCR listo.
+
+Falta:
+
+- Publicar el release `v1.0.0` en GHCR.
+- Deploy en Linux y runbook de operacion.
+- Video de la presentacion final.

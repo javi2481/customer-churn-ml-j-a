@@ -99,7 +99,9 @@ def obtener_git_commit():
 
 # Esta funcion sirve para unir el preprocessing y el modelo en un solo Pipeline
 def build_model_pipeline(modelo, X_train):
-    """Se guarda junto, no aparte, para que train e inferencia usen lo mismo."""
+    """Recibe un modelo de sklearn y X_train. Devuelve un Pipeline sin entrenar: preprocessing + modelo.
+    Se guarda junto, no aparte, para que train e inferencia usen exactamente lo mismo.
+    """
     return Pipeline(
         steps=[
             ("preprocesar", build_preprocessor(X_train)),
@@ -110,7 +112,10 @@ def build_model_pipeline(modelo, X_train):
 
 # Esta funcion sirve para entrenar un modelo, evaluarlo y anotarlo como Run en MLflow
 def correr_run(nombre, modelo, X_train, y_train, X_test, y_test, params, usar_pipeline=True):
-    """Devuelve (modelo, run_id)."""
+    """Recibe el nombre del run, el modelo, train/test y los hiperparametros.
+    Entrena, mide en test (umbral 0.5) y anota params, metricas y modelo en un run de MLflow.
+    Devuelve (modelo entrenado, run_id). Con usar_pipeline=False entrena sin preprocessing (el dummy).
+    """
     entrenado = modelo
     run_id = ""
 
@@ -193,8 +198,8 @@ def asignar_alias(client, nombre, version):
 
 # Esta funcion sirve para anotar en MLflow las metricas, el registro, los tags y el alias del candidato
 def registrar_candidato(run_id, umbral, metricas, dataset_md5, git_commit):
-    """Registra el modelo del run en el Registry, le pone tags y alias.
-
+    """Recibe el run_id del candidato, el umbral, sus metricas en test, el md5 del dataset y el commit.
+    Lo registra en el Registry con los tags dataset_version, git_commit, threshold y owner, y le pone alias.
     Devuelve (version, alias). Las metricas *_at_threshold se suman al run del candidato;
     las de siempre (a 0.5) quedan como estaban, comparables con la entrega 1.
     """
