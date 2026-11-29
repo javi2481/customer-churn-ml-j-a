@@ -99,61 +99,6 @@ flowchart LR
 | JSON mal (falta un campo, tipo o valor incorrecto, monto negativo) | `422` |
 | No esta el modelo o `model_metadata.json` | `503` |
 
-## Hasta ahora
-
-Notebooks de eda y exploracion:
-
-1. [notebooks/01_eda.ipynb](https://github.com/javi2481/customer-churn-ml-j-a/blob/main/notebooks/01_eda.ipynb)
-2. [notebooks/02_exploracion_modelos.ipynb](https://github.com/javi2481/customer-churn-ml-j-a/blob/main/notebooks/02_exploracion_modelos.ipynb)
-
-Entrenamiento por consola (misma logica que el notebook 02):
-
-```text
-python -m src.training.train
-```
-
-El train unico se partio en `src/` asi:
-
-- `src/data/dataset.py` — lee el CSV y hace el split 80/20
-- `src/features/preprocessor.py` — impute, one-hot y scale
-- `src/training/train.py` — corre ≥6 runs, los anota en MLflow, elige el umbral y guarda el modelo con su metadata
-- `src/evaluation/metrics.py` — accuracy, precision, recall, F1, ROC-AUC (y las mismas a un umbral dado)
-- `src/evaluation/threshold.py` — elige el umbral con mayor precision que llegue al recall minimo
-
-Para ver los experimentos (y el Model Registry):
-
-```text
-mlflow ui --backend-store-uri ./mlruns
-```
-
-El candidato queda registrado como `churn-classifier` (sale del run `logreg_C1`). El detalle de que se registra y como esta en [Reproducir el entrenamiento](#reproducir-el-entrenamiento).
-
-DVC implementado. El dataset se encuentra versionado mediante DVC y fuera del control directo de Git.
-
-## Candidato oficial
-
-Fuente de verdad: metricas del notebook ejecutado `notebooks/02_exploracion_modelos.ipynb` (split 80/20, `random_state=42`, `stratify=y`).
-
-**Candidato:** `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` dentro del Pipeline de preprocessing.
-
-| modelo | accuracy | precision | recall | f1 | roc_auc |
-|---|---:|---:|---:|---:|---:|
-| baseline (`most_frequent`) | 0.736 | 0.000 | 0.000 | 0.000 | 0.500 |
-| **logreg C=1 (candidato)** | **0.794** | 0.663 | **0.449** | **0.535** | **0.812** |
-| random forest 100 | 0.783 | 0.642 | 0.401 | 0.493 | 0.790 |
-
-Esta tabla (entrega 1) esta medida con el umbral 0.5. La API usa otro umbral (hoy 0.226, ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)): con ese umbral el recall en test es 0.769 y la precision 0.469.
-
-![Recall por modelo](notebooks/figuras/recall_por_modelo.png)
-
-Nos importa sobre todo el **recall**: un falso negativo (cliente que se va y el modelo no avisa) cuesta mas que un falso positivo (llamar de mas).
-
-- El baseline siempre predice “no se va”. Accuracy ~74%, recall 0. Por eso Accuracy no decide.
-- Logreg gana a RF en recall, F1 y ROC-AUC.
-- `class_weight='balanced'` **no es el candidato todavia**: no esta corrido en el notebook. Entra como run extra de MLflow. Si mejora recall, se actualizan juntos README, tabla y Model Registry.
-
-El detalle (graficos y matriz) esta en [02_exploracion_modelos.ipynb](https://github.com/javi2481/customer-churn-ml-j-a/blob/main/notebooks/02_exploracion_modelos.ipynb).
-
 ## Estructura
 
 Cada carpeta tiene una sola responsabilidad. El nombre de la carpeta dice que hay adentro.
@@ -202,15 +147,9 @@ Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen 
 
 ## Dataset
 
-El dataset utilizado es:
+`data/raw/customer_churn_historical.csv`: 7.043 clientes, 19 features y el target `Churn` (`Yes`/`No`). Esta versionado con DVC en [DagsHub](https://dagshub.com/javi2481/customer-churn-ml-j-a), no en Git.
 
-`data/raw/customer_churn_historical.csv`
-
-Esta versionado con DVC y alojado en DagsHub:
-
-https://dagshub.com/javi2481/customer-churn-ml-j-a
-
-No forma parte del control de versiones directo de Git.
+Preparacion: `TotalCharges` pasa a numero (vacio queda como faltante), split 80/20 estratificado con `random_state=42` y, adentro del Pipeline, mediana + escalado para las numericas y moda + one-hot para las categoricas. Como el preprocessing va en el Pipeline, el train y la API hacen exactamente lo mismo.
 
 ### Configurar el remote (una vez por maquina)
 
@@ -223,17 +162,31 @@ dvc remote modify origin --local secret_access_key <TOKEN>
 
 Eso se guarda en `.dvc/config.local` (no se sube a Git).
 
-### Recuperar el dataset
+## Candidato oficial
 
-```bash
-dvc pull
-```
+Notebooks: [01_eda.ipynb](notebooks/01_eda.ipynb) (exploracion de los datos) y [02_exploracion_modelos.ipynb](notebooks/02_exploracion_modelos.ipynb) (comparacion de modelos).
 
-Para comprobar el estado de los datos:
+Fuente de verdad: metricas del notebook ejecutado `notebooks/02_exploracion_modelos.ipynb` (split 80/20, `random_state=42`, `stratify=y`).
 
-```bash
-dvc status
-```
+**Candidato:** `LogisticRegression(C=1.0, max_iter=1000, random_state=42)` dentro del Pipeline de preprocessing.
+
+| modelo | accuracy | precision | recall | f1 | roc_auc |
+|---|---:|---:|---:|---:|---:|
+| baseline (`most_frequent`) | 0.736 | 0.000 | 0.000 | 0.000 | 0.500 |
+| **logreg C=1 (candidato)** | **0.794** | 0.663 | **0.449** | **0.535** | **0.812** |
+| random forest 100 | 0.783 | 0.642 | 0.401 | 0.493 | 0.790 |
+
+Esta tabla (entrega 1) esta medida con el umbral 0.5. La API usa otro umbral (hoy 0.226, ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)): con ese umbral el recall en test es 0.769 y la precision 0.469.
+
+![Recall por modelo](notebooks/figuras/recall_por_modelo.png)
+
+Nos importa sobre todo el **recall**: un falso negativo (cliente que se va y el modelo no avisa) cuesta mas que un falso positivo (llamar de mas).
+
+- El baseline siempre predice “no se va”. Accuracy ~74%, recall 0. Por eso Accuracy no decide.
+- Logreg gana a RF en recall, F1 y ROC-AUC.
+- `class_weight='balanced'` **no es el candidato todavia**: no esta corrido en el notebook. Entra como run extra de MLflow. Si mejora recall, se actualizan juntos README, tabla y Model Registry.
+
+El detalle (graficos y matriz) esta en [02_exploracion_modelos.ipynb](https://github.com/javi2481/customer-churn-ml-j-a/blob/main/notebooks/02_exploracion_modelos.ipynb).
 
 ## Reproducir el entrenamiento
 
@@ -245,7 +198,7 @@ pip install -r requirements.txt
 
 Incluye `dvc[s3]` para poder hacer `dvc pull` contra el remote de DagsHub.
 
-Recuperar el dataset:
+Recuperar datos y modelo (con `dvc status` se comprueba que esten al dia):
 
 ```bash
 dvc pull
@@ -264,7 +217,7 @@ El entrenamiento deja registrados los experimentos en MLflow (experimento `churn
 
 **Umbral y quality gate.** El umbral de decision no es 0.5: se elige con validacion cruzada solo sobre train (el test no se mira para elegirlo). Se busca recall 0.80 en train, 5 puntos arriba del minimo, porque el recall varia entre folds (de 0.72 a 0.80 con el mismo umbral): con ese margen, en datos nuevos el caso malo sigue llegando a 0.75. El primer intento apuntaba a 0.75 justo y el quality gate lo freno (recall 0.71 en test). Despues se mide en test y el modelo solo se guarda si el recall es >= 0.75 y la precision supera la tasa de churn. Si no pasa, el train termina con error y no deja nada: ni joblib, ni metadata, ni version en el Registry. Las metricas de la tabla de arriba siguen siendo a 0.5; las del umbral van aparte en el run (`recall_at_threshold`, `precision_at_threshold`, `f1_at_threshold`).
 
-**Donde se guardan los runs.** Por defecto en `mlruns/` (local). Para mandarlos a DagsHub se definen variables de entorno antes de correr el train (nunca van en el codigo):
+**Donde se guardan los runs.** Por defecto en `mlruns/` (local). Se miran con `mlflow ui --backend-store-uri ./mlruns`; los de DagsHub, en la pestaña *Experiments* del repo. Para mandarlos a DagsHub se definen variables de entorno antes de correr el train (nunca van en el codigo):
 
 ```bash
 export MLFLOW_TRACKING_URI=https://dagshub.com/javi2481/customer-churn-ml-j-a.mlflow
@@ -552,6 +505,7 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - **Recall cerca del minimo.** En test da 0,769 contra un minimo de 0,75: con datos nuevos puede quedar abajo.
 - **El drift se corre a mano.** No hay un proceso que lo dispare solo ni que lea `logs/requests.jsonl` automaticamente.
 - **Reentrenar es manual** (train, `dvc push`, PR) y el alias `champion` se promueve a mano.
+- **Sin autenticacion en la API.** Es una decision consciente: es un servicio academico. Si se expusiera a internet, tendria que llevarla.
 - **Alertas con ventanas cortas** (1 a 2 minutos) para poder mostrarlas en el video; en un servicio real serian mas largas.
 
 ## Estado actual
