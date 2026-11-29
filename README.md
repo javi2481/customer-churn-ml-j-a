@@ -181,6 +181,8 @@ customer-churn-ml-j-a/
 ├── .github/workflows/   # CI (tests + imagen) y release (GHCR)
 ├── reports/             # lo que generan los scripts (no se sube a Git)
 ├── logs/                # requests de la API en JSONL, si se activa REQUEST_LOG_PATH (no se sube a Git)
+├── RUNBOOK.md           # como operar el servicio (levantar, logs, actualizar, reentrenar)
+├── GUION_VIDEO.md       # guion de la presentacion final
 ├── Dockerfile
 ├── compose.yaml         # la API sola
 ├── compose.monitoring.yaml  # suma Prometheus y Grafana
@@ -564,9 +566,10 @@ Hecho:
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
 - CI con GitHub Actions; workflow de release a GHCR listo.
+- [RUNBOOK.md](RUNBOOK.md) para operar el servicio y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 Falta:
 
 - Publicar el release `v1.0.0` en GHCR.
-- Deploy en Linux y runbook de operacion.
+- Deploy en Linux (y repetir el runbook ahi).
 - Video de la presentacion final.
