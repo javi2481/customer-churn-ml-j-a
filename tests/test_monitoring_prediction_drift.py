@@ -27,5 +27,7 @@ def test_resumir_predicciones_usa_el_umbral(tmp_path, df_raw, umbral, pct_churn_
     assert resumen["filas"] == 4
     assert resumen["pct_churn"] == pct_churn_esperado
     assert resumen["prob_media"] == pytest.approx(0.4375)
-    # el riesgo corta en 0.30 y 0.70 sin importar el umbral
-    assert (resumen["LOW"], resumen["MEDIUM"], resumen["HIGH"]) == (0.25, 0.5, 0.25)
+    # LOW es lo que no llega al umbral (NO_CHURN); HIGH arranca en 0.70 (solo la proba 0.8)
+    assert resumen["LOW"] == pytest.approx(1 - pct_churn_esperado)
+    assert resumen["HIGH"] == pytest.approx(0.25)
+    assert resumen["MEDIUM"] == pytest.approx(pct_churn_esperado - 0.25)

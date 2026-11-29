@@ -27,24 +27,35 @@ def test_predict_contract(sample_customer):
 def test_risk_level_matches_probability(sample_customer):
     result = predict_churn(sample_customer)
     # risk_from_probability: pasa la probabilidad a LOW / MEDIUM / HIGH
-    assert result["risk_level"] == risk_from_probability(result["probability"])
+    assert result["risk_level"] == risk_from_probability(result["probability"], get_threshold())
 
 
-# Esta funcion sirve para comprobar que los umbrales LOW / MEDIUM / HIGH cortan donde dijimos
-# parametrize: corre este test una vez por cada par (probability, esperado)
+# Esta funcion sirve para comprobar que LOW corta en el umbral del modelo y HIGH en 0.70
+# parametrize: corre este test una vez por cada caso (probability, umbral, esperado)
 @pytest.mark.parametrize(
-    "probability, esperado",
+    "probability, umbral, esperado",
     [
-        (0.0, "LOW"),
-        (0.29, "LOW"),
-        (0.30, "MEDIUM"),
-        (0.69, "MEDIUM"),
-        (0.70, "HIGH"),
-        (1.0, "HIGH"),
+        (0.0, 0.226, "LOW"),
+        (0.22, 0.226, "LOW"),
+        (0.226, 0.226, "MEDIUM"),
+        (0.25, 0.226, "MEDIUM"),
+        (0.69, 0.226, "MEDIUM"),
+        (0.70, 0.226, "HIGH"),
+        (1.0, 0.226, "HIGH"),
+        (0.45, 0.5, "LOW"),
+        (0.5, 0.5, "MEDIUM"),
     ],
 )
-def test_risk_thresholds(probability, esperado):
-    assert risk_from_probability(probability) == esperado
+def test_risk_thresholds(probability, umbral, esperado):
+    assert risk_from_probability(probability, umbral) == esperado
+
+
+# Esta funcion sirve para comprobar que un cliente CHURN nunca sale con riesgo LOW
+@pytest.mark.parametrize("probability", [0.226, 0.25, 0.29, 0.5, 0.9])
+def test_churn_nunca_es_riesgo_low(probability):
+    umbral = 0.226
+    assert probability >= umbral
+    assert risk_from_probability(probability, umbral) != "LOW"
 
 
 # Esta funcion sirve para comprobar que si falta una feature tira ValueError
@@ -66,7 +77,7 @@ def test_prediccion_usa_el_umbral_de_la_metadata(usar_modelo_falso, sample_custo
     assert result["prediction"] == esperado
     assert result["model_version"] == "7"
     # el risk_level sigue con sus cortes de siempre (0.30 / 0.70)
-    assert result["risk_level"] == risk_from_probability(proba)
+    assert result["risk_level"] == risk_from_probability(proba, get_threshold())
 
 
 # Esta funcion sirve para comprobar que si la metadata no trae umbral se usa 0.5

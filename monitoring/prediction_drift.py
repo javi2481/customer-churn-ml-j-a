@@ -36,7 +36,7 @@ def resumir_predicciones(path, modelo, umbral):
     X = df[FEATURE_COLUMNS]
 
     probas = modelo.predict_proba(X)[:, 1]
-    riesgos = pd.Series([risk_from_probability(p) for p in probas])
+    riesgos = pd.Series([risk_from_probability(p, umbral) for p in probas])
 
     return {
         "filas": len(df),

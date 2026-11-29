@@ -307,7 +307,7 @@ uvicorn app.main:app --reload --port 8000
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version`
 
-`prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` no usa ese umbral: corta siempre en 0.30 y 0.70.
+`prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` usa el mismo umbral: `LOW` si no llega al umbral (NO_CHURN), `MEDIUM` desde el umbral hasta 0.70 y `HIGH` desde 0.70. Asi un cliente `CHURN` nunca sale con riesgo `LOW`.
 
 Ejemplo de `GET /health`: el `run_id` es el de DagsHub, el `git_commit` el del codigo con que se entreno y el `dataset_md5` el del `.dvc` del CSV.
 
