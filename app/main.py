@@ -7,24 +7,27 @@ POST /predict — valida el JSON y corre el pipeline
 Swagger queda en /docs
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
 
 from app.observability import log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
 from src.inference.predict import get_model, get_model_version, predict_churn
 
-# version de la API (la del modelo se informa en /health y /predict)
-app = FastAPI(title="Customer Churn API", version="1.0")
-# logs con request_id y metricas en /metrics (ver app/observability.py)
-setup_observability(app)
-
-
 # Esta funcion sirve para cargar el modelo cuando arranca la API
-@app.on_event("startup")
-def startup():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     # si no esta el joblib o su version, mejor fallar al arrancar
     get_model()
     log_startup(get_model_version())
+    yield
+
+
+# version de la API (la del modelo se informa en /health y /predict)
+app = FastAPI(title="Customer Churn API", version="1.0", lifespan=lifespan)
+# logs con request_id y metricas en /metrics (ver app/observability.py)
+setup_observability(app)
 
 
 # Esta funcion sirve para avisar si el servicio esta arriba y que version de modelo cargo

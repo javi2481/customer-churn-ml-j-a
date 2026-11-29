@@ -10,14 +10,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-# estas 4 son numericas; el resto de X son categoricas
-NUMERICAS = [
-    "SeniorCitizen",
-    "tenure",
-    "MonthlyCharges",
-    "TotalCharges",
-]
-
+from src.config import NUMERICAS
 
 # Esta funcion sirve para armar el preprocessing (imputar, escalar, one-hot) segun las columnas de X
 def build_preprocessor(X):

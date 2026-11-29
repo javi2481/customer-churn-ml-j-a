@@ -1,0 +1,71 @@
+"""Columnas y rutas que comparten el train, la API y el monitoreo.
+
+Solo usa os y pathlib (nada de sklearn), asi tambien se puede
+importar desde .venv-monitoring.
+"""
+
+from pathlib import Path
+
+import os
+
+# src/ -> raiz del repo
+CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
+MODEL_PATH_DEFAULT = CARPETA_PROYECTO / "models" / "churn_pipeline.joblib"
+
+# estas 4 son numericas (SeniorCitizen es 0/1 pero el preprocessor la escala)
+NUMERICAS = ["SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"]
+
+# las otras 15, en el orden del CSV
+CATEGORICAS = [
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+]
+
+# columnas de X en el train, en el orden del CSV (sin customerID ni Churn)
+FEATURE_COLUMNS = [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges",
+]
+
+
+# Esta funcion sirve para saber donde esta el joblib (env MODEL_PATH o models/ por defecto)
+def get_model_path():
+    ruta = os.getenv("MODEL_PATH")
+    if ruta:
+        return Path(ruta)
+    return MODEL_PATH_DEFAULT
+
+
+# Esta funcion sirve para saber donde esta model_metadata.json (al lado del joblib)
+def get_metadata_path():
+    return get_model_path().parent / "model_metadata.json"

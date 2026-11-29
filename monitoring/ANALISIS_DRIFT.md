@@ -16,7 +16,7 @@ El lote actual viene en el paquete de datos del curso y esta reservado para esta
 # 1. reporte de Evidently (entorno aparte, ver requirements-monitoring.txt)
 python -m venv .venv-monitoring
 .venv-monitoring\Scripts\pip install -r requirements-monitoring.txt
-.venv-monitoring\Scripts\python monitoring/drift_report.py
+.venv-monitoring\Scripts\python -m monitoring.drift_report
 #    -> reports/drift_report.html y reports/drift_summary.json
 
 # 2. efecto sobre las predicciones (con el .venv de la API)

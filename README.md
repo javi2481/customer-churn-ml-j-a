@@ -450,7 +450,7 @@ Evidently 0.6.7 necesita una version de numpy mas vieja que la que usa la API, a
 ```bash
 python -m venv .venv-monitoring
 .venv-monitoring\Scripts\pip install -r requirements-monitoring.txt
-.venv-monitoring\Scripts\python monitoring/drift_report.py
+.venv-monitoring\Scripts\python -m monitoring.drift_report
 ```
 
 Deja `reports/drift_report.html` (se abre en el navegador) y `reports/drift_summary.json`.

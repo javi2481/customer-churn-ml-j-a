@@ -1,6 +1,6 @@
 """Contrato minimo del dataset: columnas y target."""
 
-from src.inference.predict import FEATURE_COLUMNS
+from src.config import FEATURE_COLUMNS
 
 
 # Esta funcion sirve para comprobar que el CSV tiene todas las columnas que usa el modelo

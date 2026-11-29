@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.inference.predict import FEATURE_COLUMNS, get_model, risk_from_probability
+from src.config import FEATURE_COLUMNS
+from src.inference.predict import get_model, risk_from_probability
 
 # monitoring/ -> raiz del repo
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
