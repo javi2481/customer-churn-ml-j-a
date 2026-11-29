@@ -278,10 +278,15 @@ El entrenamiento deja registrados los experimentos en MLflow (experimento `churn
 export MLFLOW_TRACKING_URI=https://dagshub.com/javi2481/customer-churn-ml-j-a.mlflow
 export MLFLOW_TRACKING_USERNAME=<usuario de DagsHub>
 export MLFLOW_TRACKING_PASSWORD=<token de DagsHub>
+export PYTHONUTF8=1   # en Windows: MLflow imprime emojis y la consola cp1252 falla sin esto
 python -m src.training.train
 ```
 
-**Trazabilidad en el Registry.** Cada version de `churn-classifier` lleva los tags `dataset_version` (md5 del CSV, igual al del `.dvc`), `git_commit`, `threshold` y `owner`. Siempre recibe el alias `candidate`; el alias `champion` (el que esta en uso) solo se asigna solo la primera vez, despues se promueve a mano.
+Antes de entrenar, commitear todo: el `git_commit` que queda en la metadata es el del momento del train. Despues, subir el modelo nuevo con `dvc add models` y `dvc push`.
+
+**Trazabilidad en el Registry.** Cada version de `churn-classifier` lleva los tags `dataset_version` (md5 del CSV, igual al del `.dvc`), `git_commit`, `threshold` y `owner`. Siempre recibe el alias `candidate`; el alias `champion` (el que esta en uso) se asigna solo la primera vez, despues se promueve a mano.
+
+El modelo en uso es `churn-classifier` **v1** en [DagsHub](https://dagshub.com/javi2481/customer-churn-ml-j-a.mlflow). Antes los runs se guardaban solo en local (ahi era v2); al pasar el tracking a DagsHub el Registry arranco de cero. Es el mismo algoritmo y la misma semilla.
 
 ## API de inferencia (entrega 2)
 
