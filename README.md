@@ -179,7 +179,7 @@ customer-churn-ml-j-a/
 │   ├── data/            #   leer el CSV y separar train/test
 │   ├── features/        #   preprocessing (imputar, one-hot, escalar)
 │   ├── training/        #   entrenar, anotar en MLflow y guardar el modelo
-│   ├── evaluation/      #   metricas
+│   ├── evaluation/      #   metricas y eleccion del umbral de decision
 │   └── inference/       #   cargar el modelo y predecir
 ├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
 ├── models/              # modelo entrenado (versionado con DVC)
@@ -318,6 +318,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
+| `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
 
