@@ -5,3 +5,6 @@ __pycache__/
 models/*.joblib
 models/model_version.txt
 mlruns/
+.venv-monitoring/
+# reportes generados por monitoring/drift_report.py
+reports/

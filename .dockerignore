@@ -13,3 +13,6 @@ notebooks
 mlruns
 docs
 tests
+.venv-monitoring
+monitoring
+reports

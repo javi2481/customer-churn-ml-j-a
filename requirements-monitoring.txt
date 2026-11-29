@@ -1,0 +1,7 @@
+# Dependencias del reporte de drift (Evidently, Clase 15).
+# Van en un entorno aparte (.venv-monitoring) porque evidently 0.6.7
+# necesita numpy < 2.1 y la API usa numpy 2.1.3: si se mezclan, se rompe la API.
+#   python -m venv .venv-monitoring
+#   .venv-monitoring\Scripts\pip install -r requirements-monitoring.txt
+evidently==0.6.7
+pandas==2.2.3
