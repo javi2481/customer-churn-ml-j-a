@@ -31,6 +31,9 @@ FUENTES = {
 
 # Esta funcion sirve para convertir una fila del CSV en el JSON que espera /predict
 def fila_a_payload(fila):
+    """Recibe una fila del CSV (Series de pandas). Devuelve el dict con las 19 features para mandar a /predict.
+    Pasa los numeros a int/float de Python y TotalCharges vacio a None (null en el JSON).
+    """
     payload = {col: fila[col] for col in FEATURE_COLUMNS}
     payload["SeniorCitizen"] = int(payload["SeniorCitizen"])
     payload["tenure"] = int(payload["tenure"])
@@ -43,6 +46,9 @@ def fila_a_payload(fila):
 
 # Esta funcion sirve para romper un payload a proposito (la API tiene que devolver 422)
 def romper_payload(payload):
+    """Recibe un payload valido. Devuelve una copia con un error al azar
+    (tenure fuera de rango, un Contract que no existe o sin MonthlyCharges). El original no se toca.
+    """
     roto = dict(payload)
     tipo = random.choice(["fuera_de_rango", "categoria_nueva", "falta_campo"])
     if tipo == "fuera_de_rango":
@@ -56,6 +62,9 @@ def romper_payload(payload):
 
 # Esta funcion sirve para mandar los requests y contar como respondio la API
 def main():
+    """Lee los argumentos de consola, manda --n requests a /predict y al final imprime
+    cuantos salieron por status y que % fue CHURN. Si la API no responde, cuenta "sin_respuesta" y sigue.
+    """
     parser = argparse.ArgumentParser(description="Genera trafico contra la API de churn")
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--source", choices=FUENTES.keys(), default="historical")
