@@ -165,31 +165,46 @@ El detalle (graficos y matriz) esta en [02_exploracion_modelos.ipynb](https://gi
 
 ## Estructura
 
+Cada carpeta tiene una sola responsabilidad. El nombre de la carpeta dice que hay adentro.
+
 ```text
 customer-churn-ml-j-a/
-├── data/raw/            # csv historico
-├── notebooks/
-│   └── figuras/         # graficos de la exploracion
-├── src/
-│   ├── data/
-│   ├── features/
-│   ├── training/
-│   ├── evaluation/
-│   └── inference/
-├── app/                 # FastAPI (/health, /predict)
+├── data/                # datos versionados con DVC (no estan en Git)
+│   ├── raw/             #   historico con Churn: entrena el modelo
+│   ├── production/      #   lote "de produccion" sin Churn: se compara para drift
+│   └── scoring/         #   lote del curso para predecir por lotes
+├── notebooks/           # exploracion (EDA y comparacion de modelos)
+├── src/                 # logica de ML, sin nada de HTTP
+│   ├── config.py        #   columnas y rutas que comparte todo el proyecto
+│   ├── data/            #   leer el CSV y separar train/test
+│   ├── features/        #   preprocessing (imputar, one-hot, escalar)
+│   ├── training/        #   entrenar, anotar en MLflow y guardar el modelo
+│   ├── evaluation/      #   metricas
+│   └── inference/       #   cargar el modelo y predecir
+├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
+├── models/              # modelo entrenado (versionado con DVC)
+├── monitoring/          # vigilar el sistema: Prometheus, Grafana y drift con Evidently
+├── scripts/             # herramientas que se corren a mano (por ejemplo, generar trafico)
+├── tests/               # pytest; el prefijo dice que capa prueba (test_api_*, test_inference_*...)
 ├── examples/            # payloads del curso para /predict
-├── tests/
-├── monitoring/
-├── models/
-├── scripts/
-├── .github/
+├── .github/workflows/   # CI (tests + imagen) y release (GHCR)
+├── reports/             # lo que generan los scripts (no se sube a Git)
 ├── Dockerfile
-├── compose.yaml
-├── requirements.txt
-├── .gitignore
-├── .dockerignore
-└── README.md
+├── compose.yaml         # la API sola
+├── compose.monitoring.yaml  # suma Prometheus y Grafana
+├── requirements.txt     # dependencias del proyecto
+└── requirements-monitoring.txt  # Evidently, en un entorno aparte
 ```
+
+## Convenciones del proyecto
+
+Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen para todo lo que se agregue.
+
+1. **Cada cosa en su lugar.** Logica de ML en `src/`, API en `app/`, monitoreo en `monitoring/`, herramientas manuales en `scripts/`, pruebas en `tests/`. Si algo nuevo no encaja claro en una carpeta, hay que repensarlo.
+2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_scripts_*`.
+3. **Cada archivo se explica arriba.** Un encabezado corto: que hace, de donde toma los datos, a donde deja el resultado y como se corre.
+4. **La documentacion va en el mismo cambio.** Si se agrega una pieza, se actualiza este README (estructura y seccion que corresponda) en el mismo PR.
+5. **Codigo limpio y simple.** Una funcion hace una cosa y lleva arriba `# Esta funcion sirve para ...`. No se mezclan responsabilidades (por ejemplo, la observabilidad esta aparte de los endpoints). Sin codigo muerto, comentado ni `print` de prueba. La solucion mas simple que funcione.
 
 ## Dataset
 
@@ -288,16 +303,21 @@ Si no esta el modelo, `/health` y `/predict` devuelven `503`.
 pytest
 ```
 
-Que prueban:
+Que prueban (el prefijo dice la capa):
 
-- `test_model_loader.py` — que el modelo exista y se pueda cargar
-- `test_predictor.py` — una prediccion valida, tipos de la respuesta y umbrales de `risk_level`
-- `test_health.py` — el endpoint `/health` y que la version informada sea la de `model_version.txt`
-- `test_predict.py` — el endpoint `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200) y montos negativos (422)
-- `test_data_schema.py` y `test_preprocessing.py` — columnas del dataset y preprocesamiento
-- `test_logging.py` — que cada request tenga su `request_id` y que el log de la prediccion traiga resultado, duracion y version
-- `test_metrics.py` — que `/metrics` responda y que las metricas suban con cada request
-- `test_traffic.py` — el generador de trafico y la demora simulada
+| Archivo | Que prueba |
+|---|---|
+| `test_data_schema.py` | columnas y tipos del dataset |
+| `test_features_preprocessing.py` | el preprocessing (faltantes, split sin target ni id) |
+| `test_inference_model.py` | que el modelo exista y se pueda cargar |
+| `test_inference_predict.py` | una prediccion valida, tipos de la respuesta y umbrales de `risk_level` |
+| `test_api_health.py` | `/health` y que la version informada sea la de `model_version.txt` |
+| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200) y montos negativos (422) |
+| `test_api_lifespan.py` | que la API cargue el modelo al arrancar y no arranque sin modelo |
+| `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
+| `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
+| `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
+| `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
 
@@ -426,17 +446,17 @@ Con el stack levantado, en otra terminal (con el `.venv` de la API):
 
 ```bash
 # 200 clientes del historico, 10 % con errores a proposito (dan 422)
-python -m monitoring.generate_traffic
+python -m scripts.generate_traffic
 
 # clientes de produccion: en Grafana se ve como sube la probabilidad de churn
-python -m monitoring.generate_traffic --source production --invalid 0
+python -m scripts.generate_traffic --source production --invalid 0
 ```
 
 Para hacer saltar la alerta de latencia se le agrega una demora artificial a `/predict` con `SIMULATED_DELAY` (por defecto es 0):
 
 ```powershell
 $env:SIMULATED_DELAY="0.6"; docker compose -f compose.yaml -f compose.monitoring.yaml up -d api
-python -m monitoring.generate_traffic --n 180 --pause 0 --invalid 0
+python -m scripts.generate_traffic --n 180 --pause 0 --invalid 0
 ```
 
 Pasado un minuto, `HighPredictionLatency` queda en `FIRING` (Prometheus → *Alerts*). Para volver a la normalidad: `$env:SIMULATED_DELAY="0"` y repetir el `up -d api`.
