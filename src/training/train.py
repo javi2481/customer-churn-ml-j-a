@@ -26,11 +26,14 @@ import joblib
 import mlflow
 import mlflow.sklearn
 from mlflow import MlflowClient
+from matplotlib.figure import Figure
 from mlflow.exceptions import MlflowException
+from mlflow.models import infer_signature
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import ConfusionMatrixDisplay, classification_report
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 
@@ -131,9 +134,11 @@ def build_model_pipeline(modelo, X_train):
 
 
 # Esta funcion sirve para entrenar un modelo, evaluarlo y anotarlo como Run en MLflow
-def correr_run(nombre, modelo, X_train, y_train, X_test, y_test, params, usar_pipeline=True):
+def correr_run(nombre, modelo, X_train, y_train, X_test, y_test, params, linaje, usar_pipeline=True):
     """Recibe el nombre del run, el modelo, train/test y los hiperparametros.
+    linaje es el dict de tags (git_commit y dataset_version) que lleva cada run.
     Entrena, mide en test (umbral 0.5) y anota params, metricas y modelo en un run de MLflow.
+    El modelo se guarda con signature (columnas y tipos de entrada) e input_example (5 filas de train).
     Devuelve (modelo entrenado, run_id). Con usar_pipeline=False entrena sin preprocessing (el dummy).
     """
     entrenado = modelo
@@ -144,6 +149,9 @@ def correr_run(nombre, modelo, X_train, y_train, X_test, y_test, params, usar_pi
         mlflow.log_param("modelo", nombre)
         for clave, valor in params.items():
             mlflow.log_param(clave, valor)
+        # contexto para reproducir el run: semilla, commit y version del dataset
+        mlflow.log_param("random_state", RANDOM_STATE)
+        mlflow.set_tags(linaje)
 
         if usar_pipeline:
             pipe = build_model_pipeline(modelo, X_train)
@@ -160,8 +168,10 @@ def correr_run(nombre, modelo, X_train, y_train, X_test, y_test, params, usar_pi
         for clave, valor in metrics.items():
             mlflow.log_metric(clave, valor)
 
-        # guardamos el modelo adentro del run
-        mlflow.sklearn.log_model(entrenado, "model")
+        # guardamos el modelo adentro del run, con su contrato de entrada y un ejemplo
+        ejemplo = X_train.head(5)
+        firma = infer_signature(ejemplo, entrenado.predict(ejemplo))
+        mlflow.sklearn.log_model(entrenado, "model", signature=firma, input_example=ejemplo)
         run_id = str(run.info.run_id)
 
     return entrenado, run_id
@@ -214,6 +224,23 @@ def asignar_alias(client, nombre, version):
         client.set_registered_model_alias(nombre, "champion", version)
         return "champion"
     return "candidate"
+
+
+# Esta funcion sirve para dejar en el run del candidato la matriz de confusion y el reporte con su umbral
+def guardar_evidencia(run_id, y_test, proba_test, umbral):
+    """Recibe el run_id del candidato, las clases reales y las probabilidades del test, y el umbral.
+    No devuelve nada. Sube al run confusion_matrix.png y classification_report.json
+    (precision, recall y f1 por clase), para revisar los errores sin volver a entrenar.
+    """
+    pred = (proba_test >= umbral).astype(int)
+    clases = ["NO_CHURN", "CHURN"]
+    # Figure y no pyplot: no necesita pantalla (anda igual en el CI)
+    figura = Figure(figsize=(5, 4))
+    ConfusionMatrixDisplay.from_predictions(y_test, pred, display_labels=clases, ax=figura.subplots())
+    reporte = classification_report(y_test, pred, target_names=clases, output_dict=True, zero_division=0)
+    with mlflow.start_run(run_id=run_id):
+        mlflow.log_figure(figura, "confusion_matrix.png")
+        mlflow.log_dict(reporte, "classification_report.json")
 
 
 # Esta funcion sirve para anotar en MLflow las metricas, el registro, los tags y el alias del candidato
@@ -277,11 +304,16 @@ def main():
     mlflow.set_tracking_uri(get_tracking_uri())
     mlflow.set_experiment(EXPERIMENTO)
 
+    # linaje que va en cada run (y despues en la version del Registry)
+    dataset_md5 = calcular_md5(CSV_PATH)
+    git_commit = obtener_git_commit()
+    linaje = {"git_commit": git_commit, "dataset_version": dataset_md5}
+
     # los 6 runs de EXPERIMENTOS; del candidato se guarda el pipeline y su run_id
     for nombre, modelo, params in EXPERIMENTOS:
         # clone: cada vez que se corre main se entrena un modelo nuevo, sin estado viejo
         entrenado, run_id = correr_run(
-            nombre, clone(modelo), X_train, y_train, X_test, y_test, params,
+            nombre, clone(modelo), X_train, y_train, X_test, y_test, params, linaje,
             usar_pipeline=nombre != "baseline",
         )
         if nombre == CANDIDATO:
@@ -292,11 +324,11 @@ def main():
     proba_test = pipe_candidato.predict_proba(X_test)[:, 1]
     metricas = metricas_con_umbral(y_test, proba_test, umbral)
     print("\nUmbral:", round(umbral, 3), "| en test:", metricas)
+    # la evidencia queda aunque el gate falle: sirve para ver por que fallo
+    guardar_evidencia(run_id_candidato, y_test, proba_test, umbral)
     verificar_gate(metricas, y_test.mean())
 
     # el gate paso: recien ahora se registra y se guarda
-    dataset_md5 = calcular_md5(CSV_PATH)
-    git_commit = obtener_git_commit()
     version, alias = registrar_candidato(
         run_id_candidato, umbral, metricas, dataset_md5, git_commit
     )
