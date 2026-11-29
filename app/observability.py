@@ -6,7 +6,9 @@ Cada request lleva un request_id y queda en los logs con su duracion
 Las metricas salen en GET /metrics (Clase 15, Prometheus y Grafana).
 """
 
+import asyncio
 import logging
+import os
 import time
 import uuid
 
@@ -67,6 +69,10 @@ MODEL_INFO = Gauge(
 # para que un path inventado no cree una serie nueva en Prometheus
 ENDPOINTS_CONOCIDOS = ("/health", "/predict", "/docs", "/openapi.json")
 
+# solo para experimentos del video: segundos extra que tarda cada /predict
+# (por ejemplo SIMULATED_DELAY=0.6 hace saltar la alerta de latencia). Por defecto 0
+SIMULATED_DELAY = float(os.getenv("SIMULATED_DELAY", "0"))
+
 
 # Esta funcion sirve para darle un request_id a cada request y loguear cuanto tardo
 async def log_requests(request: Request, call_next):
@@ -85,6 +91,8 @@ async def log_requests(request: Request, call_next):
     IN_PROGRESS.inc()
 
     try:
+        if endpoint == "/predict" and SIMULATED_DELAY > 0:
+            await asyncio.sleep(SIMULATED_DELAY)
         response = await call_next(request)
     except Exception:
         duracion_ms = (time.perf_counter() - inicio) * 1000

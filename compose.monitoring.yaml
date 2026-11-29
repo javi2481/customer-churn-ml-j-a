@@ -3,6 +3,12 @@
 # Solo la API (como antes):
 #   docker compose up --build
 services:
+  api:
+    environment:
+      # experimento del video: demora artificial en /predict (segundos). Por defecto 0
+      #   $env:SIMULATED_DELAY="0.6"; docker compose -f compose.yaml -f compose.monitoring.yaml up -d api
+      - SIMULATED_DELAY=${SIMULATED_DELAY:-0}
+
   prometheus:
     # version fija, no latest
     image: prom/prometheus:v3.16.0
