@@ -31,7 +31,7 @@ flowchart TD
             D["src/features<br/>impute + one-hot + scale"]
             E["src/training/train.py<br/>6 runs"]
             F[("MLflow<br/>runs + Model Registry<br/>churn-classifier")]
-            G[/"models/churn_pipeline.joblib<br/>+ model_version.txt"/]
+            G[/"models/churn_pipeline.joblib<br/>+ model_metadata.json + model_version.txt"/]
         end
     end
 
@@ -95,7 +95,7 @@ flowchart TD
 | Entrega | Parte | Que hace |
 |---|---|---|
 | 1 | **1. Datos** (azul) | El CSV esta en DagsHub. Con `dvc pull` se baja a `data/raw/`. |
-| 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. El candidato (logreg) queda en el Model Registry y en `models/` como joblib, junto con `model_version.txt` (la version que le dio el Registry). |
+| 1 | **2. Entrenamiento** (verde) | `train.py` separa train/test, preprocesa, entrena los modelos y los anota en MLflow. Elige el umbral de decision con validacion cruzada en train y, si el candidato (logreg) pasa el quality gate en test, lo deja en el Model Registry y en `models/` como joblib, junto con `model_metadata.json` (umbral, run, commit y md5 del dataset) y `model_version.txt`. |
 | 2 | **3. API** (amarillo) | Pydantic revisa que el JSON este bien. `predict.py` usa el joblib y devuelve `prediction`, `probability`, `risk_level` y `model_version` (leida de `model_version.txt`, no escrita a mano). |
 | 2 | **4. Tests** (violeta) | `pytest` prueba la carga del modelo, una prediccion valida, `/health`, `/predict` y entradas invalidas. |
 | 2 | **5. Docker** (celeste) | El Dockerfile arma la imagen con el modelo adentro y compose la levanta en el puerto 8000. Un healthcheck le pregunta a `/health` cada 30 segundos si la API esta sana. |
@@ -128,8 +128,9 @@ El train unico se partio en `src/` asi:
 
 - `src/data/dataset.py` — lee el CSV y hace el split 80/20
 - `src/features/preprocessor.py` — impute, one-hot y scale
-- `src/training/train.py` — corre ≥6 runs y los anota en MLflow
-- `src/evaluation/metrics.py` — accuracy, precision, recall, F1, ROC-AUC
+- `src/training/train.py` — corre ≥6 runs, los anota en MLflow, elige el umbral y guarda el modelo con su metadata
+- `src/evaluation/metrics.py` — accuracy, precision, recall, F1, ROC-AUC (y las mismas a un umbral dado)
+- `src/evaluation/threshold.py` — elige el umbral con mayor precision que llegue al recall minimo
 
 Para ver los experimentos (y el Model Registry):
 
@@ -137,7 +138,7 @@ Para ver los experimentos (y el Model Registry):
 mlflow ui --backend-store-uri ./mlruns
 ```
 
-El candidato queda registrado como `churn-classifier` (sale del run `logreg_C1`).
+El candidato queda registrado como `churn-classifier` (sale del run `logreg_C1`). El detalle de que se registra y como esta en [Reproducir el entrenamiento](#reproducir-el-entrenamiento).
 
 DVC implementado. El dataset se encuentra versionado mediante DVC y fuera del control directo de Git.
 
@@ -178,7 +179,7 @@ customer-churn-ml-j-a/
 │   ├── config.py        #   columnas y rutas que comparte todo el proyecto
 │   ├── data/            #   leer el CSV y separar train/test
 │   ├── features/        #   preprocessing (imputar, one-hot, escalar)
-│   ├── training/        #   entrenar, anotar en MLflow y guardar el modelo
+│   ├── training/        #   entrenar, anotar en MLflow (con linaje) y guardar modelo + metadata
 │   ├── evaluation/      #   metricas y eleccion del umbral de decision
 │   └── inference/       #   cargar el modelo y predecir
 ├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
@@ -201,7 +202,7 @@ customer-churn-ml-j-a/
 Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen para todo lo que se agregue.
 
 1. **Cada cosa en su lugar.** Logica de ML en `src/`, API en `app/`, monitoreo en `monitoring/`, herramientas manuales en `scripts/`, pruebas en `tests/`. Si algo nuevo no encaja claro en una carpeta, hay que repensarlo.
-2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_scripts_*`.
+2. **El nombre dice que hace.** Un archivo se entiende por su nombre (`drift_report.py`, `generate_traffic.py`). Los tests llevan el prefijo de la capa que prueban: `test_api_*`, `test_inference_*`, `test_data_*`, `test_features_*`, `test_training_*`, `test_evaluation_*`, `test_scripts_*`.
 3. **Cada archivo se explica arriba.** Un encabezado corto: que hace, de donde toma los datos, a donde deja el resultado y como se corre.
 4. **La documentacion va en el mismo cambio.** Si se agrega una pieza, se actualiza este README (estructura y seccion que corresponda) en el mismo PR.
 5. **Codigo limpio y simple.** Una funcion hace una cosa y lleva arriba `# Esta funcion sirve para ...`. No se mezclan responsabilidades (por ejemplo, la observabilidad esta aparte de los endpoints). Sin codigo muerto, comentado ni `print` de prueba. La solucion mas simple que funcione.
@@ -263,12 +264,24 @@ Ejecutar el entrenamiento:
 python -m src.training.train
 ```
 
-El entrenamiento deja registrados los experimentos en MLflow y genera en `models/`:
+El entrenamiento deja registrados los experimentos en MLflow (experimento `churn-entrega-final`) y genera en `models/`:
 
 - `churn_pipeline.joblib` — el modelo candidato
-- `model_version.txt` — la version que le asigno el Model Registry
+- `model_metadata.json` — de donde salio el modelo: version, `run_id`, `git_commit`, `dataset_md5`, `threshold`, recall y precision con ese umbral, fecha y dueño
+- `model_version.txt` — la version que le asigno el Model Registry (la API todavia la lee de aca)
 
-Cada vez que se entrena, el Registry suma una version nueva y `model_version.txt` se actualiza solo. Asi la API siempre informa la version del modelo que realmente cargo.
+**Umbral y quality gate.** El umbral de decision no es 0.5: se elige con validacion cruzada solo sobre train (el test no se mira para elegirlo). Despues se mide en test y el modelo solo se guarda si el recall es >= 0.75 y la precision supera la tasa de churn. Si no pasa, el train termina con error y no deja nada: ni joblib, ni metadata, ni version en el Registry. Las metricas de la tabla de arriba siguen siendo a 0.5; las del umbral van aparte en el run (`recall_at_threshold`, `precision_at_threshold`, `f1_at_threshold`).
+
+**Donde se guardan los runs.** Por defecto en `mlruns/` (local). Para mandarlos a DagsHub se definen variables de entorno antes de correr el train (nunca van en el codigo):
+
+```bash
+export MLFLOW_TRACKING_URI=https://dagshub.com/javi2481/customer-churn-ml-j-a.mlflow
+export MLFLOW_TRACKING_USERNAME=<usuario de DagsHub>
+export MLFLOW_TRACKING_PASSWORD=<token de DagsHub>
+python -m src.training.train
+```
+
+**Trazabilidad en el Registry.** Cada version de `churn-classifier` lleva los tags `dataset_version` (md5 del CSV, igual al del `.dvc`), `git_commit`, `threshold` y `owner`. Siempre recibe el alias `candidate`; el alias `champion` (el que esta en uso) solo se asigna solo la primera vez, despues se promueve a mano.
 
 ## API de inferencia (entrega 2)
 
@@ -320,6 +333,9 @@ Que prueban (el prefijo dice la capa):
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
+| `test_evaluation_metrics.py` | `metricas_con_umbral`: precision y recall con un umbral distinto de 0.5 |
+| `test_training_train.py` | el train con MLflow en carpeta temporal: metadata de 13 claves, md5 igual al `.dvc`, tags y alias, `git_commit` "desconocido" sin git y quality gate que frena sin guardar nada (tarda ~1 min) |
+| `test_training_quality_gate.py` | que el modelo de `models/` cumpla recall >= 0.75 y precision > tasa de churn; se saltea si todavia no hay `model_metadata.json` |
 
 Para correrlos hace falta bajar el dataset y el modelo con `dvc pull`.
 
@@ -503,6 +519,7 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - Tests con pytest (API y logica de inferencia).
 - API en Docker y Docker Compose, con healthcheck.
 - Version del modelo leida del artefacto (no fija en el codigo).
+- Entrenamiento con trazabilidad: umbral por validacion cruzada, quality gate, tags y alias en el Registry, `model_metadata.json`.
 - `TotalCharges` opcional en la API, igual que en el pipeline.
 - Logs con `request_id`, duracion y version del modelo.
 - Metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
