@@ -12,6 +12,16 @@ import os
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
 MODEL_PATH_DEFAULT = CARPETA_PROYECTO / "models" / "churn_pipeline.joblib"
 
+# datos versionados con DVC (se bajan con dvc pull)
+# historico con Churn: entrena el modelo y es la referencia del drift
+CSV_PATH = CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv"
+# lote "de produccion" sin Churn: se compara contra el historico para el drift
+PRODUCCION_CSV = CARPETA_PROYECTO / "data" / "production" / "customer_churn_current.csv"
+# lote del curso para el scoring por lote
+SCORING_CSV = CARPETA_PROYECTO / "data" / "scoring" / "scoring_batch.csv"
+# lo que generan los scripts (no se sube a Git)
+REPORTS_DIR = CARPETA_PROYECTO / "reports"
+
 # el modelo tiene que detectar al menos 3 de cada 4 clientes que se van
 RECALL_MINIMO = 0.75
 

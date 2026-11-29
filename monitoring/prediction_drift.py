@@ -10,17 +10,11 @@ Se corre con .venv (el de la API), porque usa el modelo entrenado.
 Cuenta CHURN con el umbral de models/model_metadata.json, igual que /predict.
 """
 
-from pathlib import Path
-
 import pandas as pd
 
-from src.config import FEATURE_COLUMNS
+from src.config import CSV_PATH, FEATURE_COLUMNS, PRODUCCION_CSV
+from src.data import load_data
 from src.inference.predict import get_model, get_threshold, risk_from_probability
-
-# monitoring/ -> raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
-REFERENCE_PATH = CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv"
-CURRENT_PATH = CARPETA_PROYECTO / "data" / "production" / "customer_churn_current.csv"
 
 
 # Esta funcion sirve para predecir un CSV entero y resumir las predicciones
@@ -30,9 +24,8 @@ def resumir_predicciones(path, modelo, umbral):
     Devuelve un dict con filas, pct_churn (proba >= umbral), prob_media y la fraccion LOW/MEDIUM/HIGH.
     Si el CSV no existe o le faltan columnas levanta el error de pandas.
     """
-    df = pd.read_csv(path)
-    # TotalCharges puede venir vacio (clientes nuevos)
-    df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
+    # load_data pasa TotalCharges vacio a NaN (igual que en el train)
+    df = load_data(path)
     X = df[FEATURE_COLUMNS]
 
     probas = modelo.predict_proba(X)[:, 1]
@@ -53,8 +46,8 @@ def main():
     """No recibe nada: carga el modelo y su umbral y muestra la tabla en la consola."""
     modelo = get_model()
     umbral = get_threshold()
-    ref = resumir_predicciones(REFERENCE_PATH, modelo, umbral)
-    act = resumir_predicciones(CURRENT_PATH, modelo, umbral)
+    ref = resumir_predicciones(CSV_PATH, modelo, umbral)
+    act = resumir_predicciones(PRODUCCION_CSV, modelo, umbral)
 
     print(f"Umbral de CHURN: {umbral:.3f}")
     print(f"Referencia: {ref['filas']} filas | Actual: {act['filas']} filas")

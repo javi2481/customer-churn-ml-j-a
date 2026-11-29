@@ -14,19 +14,13 @@ import argparse
 import random
 import time
 from collections import Counter
-from pathlib import Path
 
 import httpx
 import pandas as pd
 
-from src.config import FEATURE_COLUMNS
+from src.config import CSV_PATH, FEATURE_COLUMNS, PRODUCCION_CSV
 
-# scripts/ -> raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
-FUENTES = {
-    "historical": CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv",
-    "production": CARPETA_PROYECTO / "data" / "production" / "customer_churn_current.csv",
-}
+FUENTES = {"historical": CSV_PATH, "production": PRODUCCION_CSV}
 
 
 # Esta funcion sirve para convertir una fila del CSV en el JSON que espera /predict

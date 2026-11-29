@@ -4,14 +4,11 @@ Primera parte del train: leer el dataset, tipar TotalCharges
 y armar X/y. El id del cliente no se usa para predecir.
 """
 
-from pathlib import Path
-
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-# Este archivo esta en src/data/ -> subir 3 carpetas llega a la raiz del repo
-CARPETA_PROYECTO = Path(__file__).resolve().parent.parent.parent
-CSV_PATH = CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv"
+from src.config import CSV_PATH
+
 
 # misma semilla y tamanio que el notebook, para que el split no cambie
 RANDOM_STATE = 42

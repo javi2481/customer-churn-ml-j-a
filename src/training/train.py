@@ -34,9 +34,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 
-from src.config import CARPETA_PROYECTO, RECALL_MINIMO, get_metadata_path, get_model_path
+from src.config import CARPETA_PROYECTO, CSV_PATH, RECALL_MINIMO, get_metadata_path, get_model_path
 from src.data import load_data, split_data
-from src.data.dataset import CSV_PATH
 from src.evaluation import evaluate_model, metricas_con_umbral, print_metrics
 from src.evaluation.threshold import elegir_umbral
 from src.features import build_preprocessor
@@ -55,6 +54,27 @@ OWNER = "Berrone-Romeo"
 # con el mismo umbral), asi que se apunta 5 puntos arriba del minimo (0.75 en test)
 # para que en datos nuevos el caso malo siga cumpliendo
 RECALL_OBJETIVO_TRAIN = 0.80
+
+# los 6 runs que se comparan en MLflow (no son 6 veces lo mismo): (nombre, modelo, params)
+EXPERIMENTOS = [
+    # piso: siempre dice que el cliente se queda (sin preprocessing)
+    ("baseline", DummyClassifier(strategy="most_frequent"), {"strategy": "most_frequent"}),
+    # candidato del notebook / README
+    (CANDIDATO, LogisticRegression(max_iter=1000, C=1.0, random_state=42),
+     {"C": 1.0, "max_iter": 1000, "class_weight": "none"}),
+    # arboles default del notebook
+    ("rf_100", RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1),
+     {"n_estimators": 100, "max_depth": "none"}),
+    # logreg mas regularizada
+    ("logreg_C0.5", LogisticRegression(max_iter=1000, C=0.5, random_state=42),
+     {"C": 0.5, "max_iter": 1000, "class_weight": "none"}),
+    # logreg con peso para la clase churn (desbalance)
+    ("logreg_balanced", LogisticRegression(max_iter=1000, C=1.0, class_weight="balanced", random_state=42),
+     {"C": 1.0, "max_iter": 1000, "class_weight": "balanced"}),
+    # RF un poco mas limitado (menos overfitting)
+    ("rf_depth10", RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42, n_jobs=-1),
+     {"n_estimators": 100, "max_depth": 10}),
+]
 
 # misma validacion cruzada siempre, asi el umbral sale igual si se repite el train
 CV_FOLDS = 5
@@ -257,78 +277,15 @@ def main():
     mlflow.set_tracking_uri(get_tracking_uri())
     mlflow.set_experiment(EXPERIMENTO)
 
-    # --- 6 runs razonados (no son 6 veces lo mismo) ---
-
-    # 1) piso: siempre dice que el cliente se queda
-    correr_run(
-        "baseline",
-        DummyClassifier(strategy="most_frequent"),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"strategy": "most_frequent"},
-        usar_pipeline=False,
-    )
-
-    # 2) candidato del notebook / README
-    pipe_candidato, run_id_candidato = correr_run(
-        CANDIDATO,
-        LogisticRegression(max_iter=1000, C=1.0, random_state=42),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"C": 1.0, "max_iter": 1000, "class_weight": "none"},
-    )
-
-    # 3) arboles default del notebook
-    correr_run(
-        "rf_100",
-        RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"n_estimators": 100, "max_depth": "none"},
-    )
-
-    # 4) logreg mas regularizada
-    correr_run(
-        "logreg_C0.5",
-        LogisticRegression(max_iter=1000, C=0.5, random_state=42),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"C": 0.5, "max_iter": 1000, "class_weight": "none"},
-    )
-
-    # 5) logreg con peso para la clase churn (desbalance)
-    correr_run(
-        "logreg_balanced",
-        LogisticRegression(
-            max_iter=1000, C=1.0, class_weight="balanced", random_state=42
-        ),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"C": 1.0, "max_iter": 1000, "class_weight": "balanced"},
-    )
-
-    # 6) RF un poco mas limitado (menos overfitting)
-    correr_run(
-        "rf_depth10",
-        RandomForestClassifier(
-            n_estimators=100, max_depth=10, random_state=42, n_jobs=-1
-        ),
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        params={"n_estimators": 100, "max_depth": 10},
-    )
+    # los 6 runs de EXPERIMENTOS; del candidato se guarda el pipeline y su run_id
+    for nombre, modelo, params in EXPERIMENTOS:
+        # clone: cada vez que se corre main se entrena un modelo nuevo, sin estado viejo
+        entrenado, run_id = correr_run(
+            nombre, clone(modelo), X_train, y_train, X_test, y_test, params,
+            usar_pipeline=nombre != "baseline",
+        )
+        if nombre == CANDIDATO:
+            pipe_candidato, run_id_candidato = entrenado, run_id
 
     # umbral solo con train; el test queda para medir y para el quality gate
     umbral = elegir_umbral_en_train(pipe_candidato, X_train, y_train)
