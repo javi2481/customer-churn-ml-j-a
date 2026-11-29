@@ -3,7 +3,7 @@
 import time
 
 import app.observability as observability
-from monitoring.generate_traffic import fila_a_payload, romper_payload
+from scripts.generate_traffic import fila_a_payload, romper_payload
 
 
 # Esta funcion sirve para probar que una fila del CSV se convierte en un JSON valido

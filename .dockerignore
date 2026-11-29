@@ -15,4 +15,5 @@ docs
 tests
 .venv-monitoring
 monitoring
+scripts
 reports

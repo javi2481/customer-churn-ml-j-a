@@ -3,9 +3,9 @@
 Manda clientes reales de un CSV a /predict y, cada tanto, un request invalido
 (para que aparezcan errores 422 en el dashboard).
 
-    python -m monitoring.generate_traffic                         # 200 clientes del historico
-    python -m monitoring.generate_traffic --source production     # clientes de produccion (con drift)
-    python -m monitoring.generate_traffic --n 500 --invalid 0.3   # mas errores
+    python -m scripts.generate_traffic                            # 200 clientes del historico
+    python -m scripts.generate_traffic --source production        # clientes de produccion (con drift)
+    python -m scripts.generate_traffic --n 500 --invalid 0.3      # mas errores
 
 Se corre con .venv (el de la API), con la API levantada en Docker.
 """
@@ -21,7 +21,7 @@ import pandas as pd
 
 from src.config import FEATURE_COLUMNS
 
-# monitoring/ -> raiz del repo
+# scripts/ -> raiz del repo
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
 FUENTES = {
     "historical": CARPETA_PROYECTO / "data" / "raw" / "customer_churn_historical.csv",
