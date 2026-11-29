@@ -1,0 +1,86 @@
+# Release (consigna, Entrega Final): al subir un tag de version (por ejemplo v1.0.0)
+# corre los tests, publica la imagen en GHCR y crea el release en GitHub.
+#   git tag v1.0.0
+#   git push origin v1.0.0
+# Necesita el secret DAGSHUB_TOKEN (igual que ci.yml).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write   # para crear el release
+  packages: write   # para publicar en GHCR
+
+env:
+  # GHCR pide el nombre en minusculas
+  IMAGE: ghcr.io/javi2481/customer-churn-ml-j-a
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Bajar datos y modelo (DVC + DagsHub)
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+          dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+          dvc pull
+
+      # no se publica nada si los tests fallan
+      - name: Tests
+        run: pytest
+
+      - name: Leer la version del modelo
+        id: modelo
+        run: echo "version=$(cat models/model_version.txt)" >> "$GITHUB_OUTPUT"
+
+      # tags de la imagen: 1.0.0, 1.0 y latest (sale del tag de Git)
+      - name: Tags de la imagen
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Customer Churn API
+            model.version=${{ steps.modelo.outputs.version }}
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Armar y publicar la imagen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # el release lista los commits desde el tag anterior
+      - name: Crear el release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --title "${{ github.ref_name }}" \
+            --generate-notes \
+            --notes "Imagen: \`docker pull ${{ env.IMAGE }}:${GITHUB_REF_NAME#v}\` (modelo churn-classifier v${{ steps.modelo.outputs.version }})"
