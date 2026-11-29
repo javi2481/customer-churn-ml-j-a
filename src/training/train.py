@@ -360,7 +360,7 @@ def main():
         "owner": OWNER,
     }
     guardar_artefactos(pipe_candidato, metadata)
-    print("Runs en MLflow. Para verlos: mlflow ui --backend-store-uri", MLRUNS_PATH)
+    print("Runs en MLflow:", get_tracking_uri())
 
 
 if __name__ == "__main__":
