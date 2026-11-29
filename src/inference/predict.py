@@ -4,6 +4,7 @@
 
 Carga el joblib y model_metadata.json (los dos de models/), predice churn y arma
 prediction / probability / risk_level / model_version.
+predict_batch hace lo mismo para un lote (lo usa scripts/score_batch.py).
 CHURN si la probabilidad llega al umbral de la metadata (no al 0.5 fijo).
 """
 
@@ -87,30 +88,45 @@ def risk_from_probability(probability, umbral):
     return "HIGH"
 
 
+# Esta funcion sirve para predecir el churn de muchos clientes de una vez
+def predict_batch(df: pd.DataFrame) -> list:
+    """Recibe un DataFrame con las 19 features (puede traer columnas de mas, como customerID).
+
+    Devuelve una lista de dicts, uno por fila y en el mismo orden, con
+    prediction / probability / risk_level / model_version.
+    Si falta una feature levanta ValueError; si falta el modelo o la metadata, FileNotFoundError.
+    Ejemplo: predict_batch(df_de_100_clientes) -> lista de 100 dicts
+    """
+    modelo = get_model()
+
+    faltan = [c for c in FEATURE_COLUMNS if c not in df.columns]
+    if faltan:
+        raise ValueError(f"Faltan features: {faltan}")
+
+    # clase 1 = se va (churn)
+    probas = modelo.predict_proba(df[FEATURE_COLUMNS])[:, 1]
+    umbral = get_threshold()
+    version = get_model_version()
+
+    return [
+        {
+            "prediction": "CHURN" if proba >= umbral else "NO_CHURN",
+            "probability": round(float(proba), 6),
+            "risk_level": risk_from_probability(proba, umbral),
+            "model_version": version,
+        }
+        for proba in probas
+    ]
+
+
 # Esta funcion sirve para predecir el churn de un cliente con el pipeline completo
 def predict_churn(features: dict) -> dict:
     """Recibe el dict con las 19 features. Devuelve el dict de respuesta de la API.
 
-    CHURN si la probabilidad es >= al umbral de la metadata.
+    Es predict_batch con una sola fila. CHURN si la probabilidad es >= al umbral de la metadata.
     Si falta una feature levanta ValueError; si falta el modelo o la metadata, FileNotFoundError.
     """
-    modelo = get_model()
-
-    faltan = [c for c in FEATURE_COLUMNS if c not in features]
-    if faltan:
-        raise ValueError(f"Faltan features: {faltan}")
-
-    X = pd.DataFrame([{c: features[c] for c in FEATURE_COLUMNS}])
-    # clase 1 = se va (churn)
-    proba = float(modelo.predict_proba(X)[0, 1])
-    umbral = get_threshold()
-
-    return {
-        "prediction": "CHURN" if proba >= umbral else "NO_CHURN",
-        "probability": round(proba, 6),
-        "risk_level": risk_from_probability(proba, umbral),
-        "model_version": get_model_version(),
-    }
+    return predict_batch(pd.DataFrame([features]))[0]
 
 
 # Esta funcion sirve para predecir desde consola a partir de un archivo JSON
