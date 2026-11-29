@@ -1,0 +1,110 @@
+# Runbook: operar la API de churn
+
+Para quien tiene que levantar, revisar o actualizar el servicio sin conocer el codigo.
+Como esta hecho el proyecto se explica en el [README](README.md); aca estan solo las tareas de operacion.
+
+## Antes de empezar
+
+- Docker Engine y Docker Compose instalados (`docker compose version`).
+- El repo clonado (hace falta por `compose.yaml` y la carpeta `monitoring/`).
+- Si la imagen de GHCR es privada, loguearse una vez con un token de GitHub que tenga permiso `read:packages`:
+
+```bash
+echo <TOKEN> | docker login ghcr.io -u <usuario-de-github> --password-stdin
+```
+
+La imagen ya trae el modelo adentro: para operar no hace falta Python, DVC ni entrenar.
+
+## Las 5 tareas basicas
+
+| Tarea | Comando | Que tiene que pasar |
+|---|---|---|
+| Levantar | `docker compose up -d` | Baja la imagen de GHCR (si no esta) y arranca la API en el puerto 8000 |
+| Estado | `docker compose ps` | En `STATUS` aparece `(healthy)` a los ~10 segundos |
+| Logs | `docker compose logs api` | Una linea `startup ok model_version=...` y despues una por request |
+| Detener | `docker compose down` | Se apaga el contenedor |
+| Actualizar | `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
+
+## Revisar que anda
+
+```bash
+curl http://localhost:8000/health
+curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -d @examples/predict_request_valid.json
+```
+
+- `/health` devuelve `"status": "ok"` y de donde sale el modelo: `model_version`, `run_id`, `git_commit`, `dataset_md5` y `threshold`.
+- `/predict` devuelve `prediction`, `probability`, `risk_level` y `model_version`. La respuesta trae el header `X-Request-ID`.
+- Con ese id se busca el request en los logs:
+
+```bash
+docker compose logs api | grep <X-Request-ID>
+```
+
+Aparecen dos lineas: la prediccion (con la version del modelo) y el request (status y `duration_ms`).
+
+## Configuracion
+
+Se pasa por variables de entorno en el compose; ninguna es obligatoria.
+
+| Variable | Para que | Por defecto |
+|---|---|---|
+| `REQUEST_LOG_PATH` | guardar cada `/predict` en un JSONL (sin `customerID`) | apagado (`compose.monitoring.yaml` lo deja en `logs/requests.jsonl`) |
+| `SIMULATED_DELAY` | demora artificial en `/predict`, solo para probar la alerta de latencia | `0` |
+| `MODEL_PATH` | usar otro joblib (la metadata se busca en la misma carpeta) | `models/churn_pipeline.joblib` |
+
+## Monitoreo
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up -d
+```
+
+- Grafana: http://localhost:3000, que abre directo el dashboard "Churn API - Monitoreo".
+- Prometheus: http://localhost:9090. En *Alerts* se ven `ApiDown`, `HighPredictionLatency`, `HighErrorRate` y `ManyInvalidRequests`.
+- El reporte de drift se corre a mano (ver README, "Data Drift con Evidently").
+
+## Si algo falla
+
+| Sintoma | Causa probable | Que hacer |
+|---|---|---|
+| `/health` da `503` o la API no arranca | falta el modelo o `model_metadata.json` en la imagen | ver `docker compose logs api`; volver a una imagen que funcionaba (abajo) |
+| `STATUS` queda `(unhealthy)` | la API no contesta `/health` 3 veces seguidas | `docker compose logs api` y `docker compose restart api` |
+| `/predict` da `422` | el JSON esta mal (falta un campo, valor que no existe, monto negativo) | el detalle viene en la respuesta; es un error del que llama, no del servicio |
+| `port is already allocated` | otro proceso usa el 8000 | apagar ese proceso o cambiar `"8000:8000"` por `"8080:8000"` en `compose.yaml` |
+| `denied` al bajar la imagen | falta `docker login ghcr.io` | ver "Antes de empezar" |
+
+## Volver a una version anterior
+
+Cada release publica la imagen con su version (`1.0.0`, `1.0`) ademas de `latest`.
+En `compose.yaml` se cambia `:latest` por la version que funcionaba y se repite el `up`:
+
+```bash
+# image: ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
+docker compose pull && docker compose up -d
+```
+
+## Reentrenar y publicar un modelo nuevo
+
+Esto no lo hace quien opera: es una tarea de desarrollo. Se deja aca para que se vea el recorrido completo.
+El reentrenamiento es manual, no automatico, y se hace cuando hay datos nuevos **con** `Churn`. El drift solo no alcanza para reentrenar.
+
+1. **Datos nuevos:** reemplazar `data/raw/customer_churn_historical.csv`, despues `dvc add data/raw/customer_churn_historical.csv` y `dvc push`.
+2. **Commitear antes de entrenar:** el `git_commit` que queda en la metadata es el del momento del train.
+3. **Entrenar contra DagsHub:** con las variables del README (`MLFLOW_TRACKING_URI`, usuario, token y `PYTHONUTF8=1` en Windows), correr `python -m src.training.train`.
+   - Si no pasa el quality gate (recall >= 0,75 y precision mayor que la tasa de churn), termina con error y no deja nada. El modelo en uso no cambia.
+   - Si pasa, deja una version nueva en el Registry con alias `candidate` y la escribe en `models/`.
+4. **Comparar:** en MLflow, la version `candidate` contra la `champion` (recall y precision con su umbral).
+5. **Promover:** si la nueva es mejor, se le pasa el alias `champion`:
+
+```python
+from mlflow import MlflowClient
+
+# con MLFLOW_TRACKING_URI, usuario y token de DagsHub definidos
+MlflowClient().set_registered_model_alias("churn-classifier", "champion", "2")  # "2" = version nueva
+```
+
+   Si no es mejor, recuperar el modelo anterior con `git checkout models.dvc` y `dvc checkout models`.
+
+6. **Publicar:** `dvc add models`, `dvc push`, y un PR con `models.dvc` y la metadata. El CI corre los tests con el modelo nuevo.
+7. **Release:** despues del merge, `git tag vX.Y.Z` y `git push origin vX.Y.Z`. El workflow publica la imagen en GHCR y quien opera hace "Actualizar".
+
+Verificado con Docker Desktop (Windows). Falta repetirlo en el host Linux del deploy.
