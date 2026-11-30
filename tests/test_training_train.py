@@ -37,8 +37,11 @@ def entrenado(tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.setenv("MLFLOW_TRACKING_URI", (carpeta / "mlruns").as_uri())
     mp.setenv("MODEL_PATH", str(carpeta / "models" / "churn_pipeline.joblib"))
-    train.main()
-    mp.undo()
+    # finally: si el train falla, las variables vuelven igual (no ensucian los tests que siguen)
+    try:
+        train.main()
+    finally:
+        mp.undo()
 
     metadata = json.loads((carpeta / "models" / "model_metadata.json").read_text())
     cliente = MlflowClient((carpeta / "mlruns").as_uri())

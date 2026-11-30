@@ -76,7 +76,7 @@ def test_prediccion_usa_el_umbral_de_la_metadata(usar_modelo_falso, sample_custo
     result = predict_churn(sample_customer)
     assert result["prediction"] == esperado
     assert result["model_version"] == "7"
-    # el risk_level sigue con sus cortes de siempre (0.30 / 0.70)
+    # el risk_level usa el mismo umbral (LOW abajo del umbral, HIGH desde 0.70)
     assert result["risk_level"] == risk_from_probability(proba, get_threshold())
 
 

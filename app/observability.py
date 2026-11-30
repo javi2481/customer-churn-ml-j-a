@@ -156,6 +156,8 @@ def guardar_request(request: Request, features: dict, resultado: dict):
 
     Si la variable REQUEST_LOG_PATH no esta, no hace nada (apagado por defecto).
     Si esta, agrega una linea JSON al final del archivo (crea la carpeta si hace falta).
+    Si no se puede escribir (sin permiso, disco lleno) deja un error en el log y sigue:
+    el JSONL es opcional y no puede tirar abajo la prediccion.
     No guarda customerID: las features ya vienen validadas por CustomerFeatures, que no lo tiene.
     Ejemplo de linea: {"timestamp": "...", "request_id": "...", "gender": "Male", ..., "prediction": "CHURN"}
     """
@@ -170,9 +172,12 @@ def guardar_request(request: Request, features: dict, resultado: dict):
         **resultado,
     }
     ruta = Path(ruta)
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    with ruta.open("a", encoding="utf-8") as archivo:
-        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with ruta.open("a", encoding="utf-8") as archivo:
+            archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        logger.error("request_id=%s no se pudo escribir REQUEST_LOG_PATH=%s: %s", registro["request_id"], ruta, exc)
 
 
 # Esta funcion sirve para dejar en el log y en las metricas que version de modelo arranco

@@ -68,6 +68,7 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 |---|---|---|
 | `/health` da `503` o la API no arranca | falta el modelo o `model_metadata.json` en la imagen | ver `docker compose logs api`; volver a una imagen que funcionaba (abajo) |
 | `STATUS` queda `(unhealthy)` | la API no contesta `/health` 3 veces seguidas | `docker compose logs api` y `docker compose restart api` |
+| En los logs aparece `no se pudo escribir REQUEST_LOG_PATH` | la carpeta del JSONL no tiene permiso de escritura o el disco esta lleno | `/predict` sigue respondiendo, pero ese request no queda en el JSONL; revisar permisos y espacio de `logs/` |
 | `/predict` da `422` | el JSON esta mal (falta un campo, valor que no existe, monto negativo) | el detalle viene en la respuesta; es un error del que llama, no del servicio |
 | `port is already allocated` | otro proceso usa el 8000 | apagar ese proceso o cambiar `"8000:8000"` por `"8080:8000"` en `compose.yaml` |
 | `denied` al bajar la imagen | falta `docker login ghcr.io` | ver "Antes de empezar" |
@@ -104,7 +105,7 @@ MlflowClient().set_registered_model_alias("churn-classifier", "champion", "2")  
 
    Si no es mejor, recuperar el modelo anterior con `git checkout models.dvc` y `dvc checkout models`.
 
-6. **Publicar:** `dvc add models`, `dvc push`, y un PR con `models.dvc` y la metadata. El CI corre los tests con el modelo nuevo.
+6. **Publicar:** `dvc add models`, `dvc push`, y un PR con `models.dvc` (el joblib y la metadata viajan por DVC, no por Git). El CI corre los tests con el modelo nuevo.
 7. **Release:** despues del merge, `git tag vX.Y.Z` y `git push origin vX.Y.Z`. El workflow publica la imagen en GHCR y quien opera hace "Actualizar".
 
 Verificado con Docker Desktop (Windows). Falta repetirlo en el host Linux del deploy.

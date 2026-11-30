@@ -68,7 +68,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 - **Decir:**
   - Pydantic valida antes de llegar al modelo.
   - `risk_level`: LOW por debajo del umbral, MEDIUM hasta 0,70 y HIGH desde ahi. Asi un `CHURN` nunca sale LOW.
-  - Los tests estan separados por capa (el prefijo del archivo lo dice) e incluyen el quality gate y que todo el lote de produccion entre en el schema.
+  - Los tests estan separados por capa (el prefijo del archivo lo dice) e incluyen el quality gate y que todo el lote de scoring entre en el schema.
 
 ### 6. Docker y Compose (7:00-8:30)
 
