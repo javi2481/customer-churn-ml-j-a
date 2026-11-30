@@ -15,6 +15,8 @@ echo <TOKEN> | docker login ghcr.io -u <usuario-de-github> --password-stdin
 
 La imagen ya trae el modelo adentro: para operar no hace falta Python, DVC ni entrenar.
 
+Version publicada: `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), modelo `churn-classifier` v1). `latest` apunta a esa misma imagen.
+
 ## Las 5 tareas basicas
 
 | Tarea | Comando | Que tiene que pasar |
