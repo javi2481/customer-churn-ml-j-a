@@ -76,7 +76,7 @@ Pasamos los dos lotes por el modelo en produccion (`churn-classifier` v1, umbral
 | Riesgo MEDIUM (umbral a 0,70) | 37,3 % | 50,6 % |
 | Riesgo HIGH | 6,9 % | **23,2 %** |
 
-Con el umbral 0,226 el modelo marca como CHURN a casi la mitad de la referencia (44,2 %, y en el historico abandona el 26,5 %): el umbral esta bajo a proposito para detectar al menos 3 de cada 4 abandonos, a costa de precision. En el lote actual predice **73,8 %, casi 1,7 veces mas** (con el 0,5 de antes, 18,6 % a 45,6 %: mas del doble). La probabilidad media y el riesgo HIGH (desde 0,70) no dependen del umbral: sigue siendo el mismo desplazamiento hacia clientes mas riesgosos. El riesgo LOW es justo lo que no llega al umbral, asi un cliente CHURN nunca sale como LOW. Hay dos lecturas posibles y **con estos datos no podemos saber cual es la correcta**:
+Con el umbral 0,226 el modelo marca como CHURN a casi la mitad de la referencia (44,2 %, y en el historico abandona el 26,4 %): el umbral esta bajo a proposito para detectar al menos 3 de cada 4 abandonos, a costa de precision. En el lote actual predice **73,8 %, casi 1,7 veces mas** (con el 0,5 de antes, 18,6 % a 45,6 %: mas del doble). La probabilidad media y el riesgo HIGH (desde 0,70) no dependen del umbral: sigue siendo el mismo desplazamiento hacia clientes mas riesgosos. El riesgo LOW es justo lo que no llega al umbral, asi un cliente CHURN nunca sale como LOW. Hay dos lecturas posibles y **con estos datos no podemos saber cual es la correcta**:
 
 1. **El modelo tiene razon:** entraron mas clientes de perfil riesgoso y de verdad se van a ir mas. El modelo esta haciendo su trabajo.
 2. **El modelo se equivoca:** la relacion entre las variables y el abandono cambio (por ejemplo, la fibra ahora es mas barata o mejor),

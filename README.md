@@ -185,7 +185,7 @@ Nos importa sobre todo el **recall**: un falso negativo (cliente que se va y el 
 
 - El baseline siempre predice “no se va”. Accuracy ~74%, recall 0. Por eso Accuracy no decide.
 - Logreg gana a RF en recall, F1 y ROC-AUC.
-- `class_weight='balanced'` **no es el candidato todavia**: no esta corrido en el notebook. Entra como run extra de MLflow. Si mejora recall, se actualizan juntos README, tabla y Model Registry.
+- `class_weight='balanced'` corre como run `logreg_balanced` en MLflow (uno de los 6), pero **no es el candidato**: el candidato sigue siendo `logreg_C1`, con el umbral ajustado para recall.
 
 El detalle (graficos y matriz) esta en [02_exploracion_modelos.ipynb](https://github.com/javi2481/customer-churn-ml-j-a/blob/main/notebooks/02_exploracion_modelos.ipynb).
 
@@ -281,7 +281,7 @@ Los ejemplos de payload vienen del paquete de datos del curso (`examples/`).
 `MonthlyCharges` y `TotalCharges` no pueden ser negativos.
 
 Si el JSON esta mal (falta un campo, tipo incorrecto, valor que no existe o monto negativo) la API devuelve `422`.
-Si no esta el modelo o `model_metadata.json`, `/health` y `/predict` devuelven `503` (y la API ni arranca).
+Si no esta el modelo o `model_metadata.json`, `/health` y `/predict` devuelven `503`. En la practica la API ni arranca sin ellos (los carga al iniciar): el `503` es la red de seguridad.
 
 ## Tests
 
@@ -298,13 +298,13 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_model.py` | que el modelo exista y se pueda cargar |
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
-| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata y el `request_id` en el JSON |
+| `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
 | `test_scripts_traffic.py` | el generador de trafico y la demora simulada |
 | `test_scripts_score_batch.py` | que el lote completo de `scoring_batch.csv` se puntue, que cada fila de lo mismo que `predict_churn` y que una columna faltante corte sin escribir salida |
-| `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada y que pandas lo lea |
+| `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada, que pandas lo lea y que si no se puede escribir `/predict` responda igual |
 | `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
@@ -417,7 +417,7 @@ INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12
 docker compose logs api
 ```
 
-Ademas, si esta definida `REQUEST_LOG_PATH`, cada `/predict` agrega una linea a un archivo JSONL con las 19 features, el resultado, el `request_id` y la fecha (nunca el `customerID`). Por defecto esta apagado; `compose.monitoring.yaml` lo prende y lo deja en `logs/requests.jsonl`. Sirve para comparar en el drift lo que llega de verdad a la API contra el historico:
+Ademas, si esta definida `REQUEST_LOG_PATH`, cada `/predict` agrega una linea a un archivo JSONL con las 19 features, el resultado, el `request_id` y la fecha (nunca el `customerID`). Por defecto esta apagado; `compose.monitoring.yaml` lo prende y lo deja en `logs/requests.jsonl`. Si el archivo no se puede escribir, la prediccion sale igual y queda un error en el log. Sirve para comparar en el drift lo que llega de verdad a la API contra el historico:
 
 ```python
 import pandas as pd
