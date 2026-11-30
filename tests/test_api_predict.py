@@ -114,3 +114,48 @@ def test_predict_devuelve_el_request_id_en_el_json(client, sample_customer):
     response = client.post("/predict", json=sample_customer)
     assert response.status_code == 200
     assert response.json()["request_id"] == response.headers["X-Request-ID"]
+
+
+# Esta funcion sirve para comprobar los cortes de risk_level en la respuesta de /predict con valores fijos
+# (umbral 0.226: LOW abajo del umbral, MEDIUM hasta 0.70, HIGH desde 0.70)
+@pytest.mark.parametrize("proba, prediccion, riesgo", [
+    (0.20, "NO_CHURN", "LOW"),
+    (0.25, "CHURN", "MEDIUM"),
+    (0.70, "CHURN", "HIGH"),
+])
+def test_predict_risk_level_con_valores_fijos(client, usar_modelo_falso, sample_customer, proba, prediccion, riesgo):
+    usar_modelo_falso(proba, {"model_version": "1", "threshold": 0.226})
+
+    data = client.post("/predict", json=sample_customer).json()
+
+    assert data["prediction"] == prediccion
+    assert data["risk_level"] == riesgo
+
+
+# Esta funcion sirve para comprobar que sin modelo /predict da 503 (y no 500)
+def test_predict_sin_modelo_da_503(sample_customer, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from src.inference import predict
+
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "no_existe.joblib"))
+    monkeypatch.setattr(predict, "_modelo", None)
+    monkeypatch.setattr(predict, "_metadata", None)
+
+    # sin "with": asi no corre el arranque (que fallaria antes de llegar a /predict)
+    assert TestClient(app).post("/predict", json=sample_customer).status_code == 503
+
+
+# Esta clase sirve para simular un pipeline que rechaza los datos (por ejemplo, falta una columna)
+class ModeloQueRechaza:
+    def predict_proba(self, X):
+        raise ValueError("falta una columna")
+
+
+# Esta funcion sirve para comprobar que si el pipeline rechaza los datos /predict da 422 (y no 500)
+def test_predict_valueerror_da_422(client, sample_customer, monkeypatch):
+    from src.inference import predict
+
+    monkeypatch.setattr(predict, "_modelo", ModeloQueRechaza())
+
+    assert client.post("/predict", json=sample_customer).status_code == 422

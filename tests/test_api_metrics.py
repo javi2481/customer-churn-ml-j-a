@@ -19,15 +19,16 @@ def test_metrics_responde(client):
 
 # Esta funcion sirve para comprobar que una prediccion suma al contador y a la latencia
 def test_predict_suma_metricas(client, sample_customer):
+    # una primera prediccion para saber que version/prediccion sale con este cliente
+    data = client.post("/predict", json=sample_customer).json()
+    labels = {"model_version": data["model_version"], "prediction": data["prediction"]}
+    predicciones_antes = valor_metrica("ml_predictions_total", labels)
     latencias_antes = valor_metrica("ml_prediction_latency_seconds_count", {})
 
-    response = client.post("/predict", json=sample_customer)
-    data = response.json()
-    labels = {"model_version": data["model_version"], "prediction": data["prediction"]}
+    client.post("/predict", json=sample_customer)
 
-    # el contador de esa version/prediccion tiene que haber subido en 1
-    predicciones = valor_metrica("ml_predictions_total", labels)
-    assert predicciones >= 1
+    # el mismo cliente da la misma prediccion: ese contador y la latencia suben en 1
+    assert valor_metrica("ml_predictions_total", labels) == predicciones_antes + 1
     assert valor_metrica("ml_prediction_latency_seconds_count", {}) == latencias_antes + 1
 
 

@@ -40,7 +40,7 @@ def test_categorias_del_historico_estan_en_el_schema(columna):
     assert vistos <= permitidos
 
 
-# Esta funcion sirve para comprobar que cada fila del lote de produccion pasa la validacion
+# Esta funcion sirve para comprobar que cada fila del lote de scoring pasa la validacion
 def test_todas_las_filas_de_scoring_batch_son_aceptadas():
     df = leer(SCORING)
     assert len(df) > 0
