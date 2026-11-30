@@ -46,3 +46,16 @@ def test_log_se_lee_con_pandas(client, sample_customer, monkeypatch, tmp_path):
     df = pd.read_json(ruta, lines=True)
     assert len(df) == 3
     assert df[FEATURE_COLUMNS].shape == (3, 19)
+
+
+# Esta funcion sirve para comprobar que si el log no se puede escribir la prediccion sale igual
+def test_log_no_escribible_no_rompe_predict(client, sample_customer, monkeypatch, tmp_path):
+    # la "carpeta" del log es un archivo: no se puede crear adentro
+    archivo = tmp_path / "soy_un_archivo"
+    archivo.write_text("x")
+    monkeypatch.setenv("REQUEST_LOG_PATH", str(archivo / "requests.jsonl"))
+
+    response = client.post("/predict", json=sample_customer)
+
+    assert response.status_code == 200
+    assert response.json()["prediction"] in ("CHURN", "NO_CHURN")
