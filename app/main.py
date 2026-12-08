@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 
 from app.observability import guardar_request, log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
+from src.config import get_app_version
 from src.inference.predict import get_metadata, get_model, predict_churn
 
 # Esta funcion sirve para cargar el modelo y su metadata cuando arranca la API
@@ -30,8 +31,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-# version de la API (la del modelo se informa en /health y /predict)
-app = FastAPI(title="Customer Churn API", version="1.0", lifespan=lifespan)
+# version de la API = version de la imagen (APP_VERSION); asi tambien la muestra Swagger.
+# La del modelo se informa en /health y /predict
+app = FastAPI(title="Customer Churn API", version=get_app_version(), lifespan=lifespan)
 # logs con request_id y metricas en /metrics (ver app/observability.py)
 setup_observability(app)
 
@@ -57,7 +59,7 @@ def health():
     try:
         get_model()
         # HealthResponse se queda solo con los campos que declara (el resto de la metadata no sale)
-        return HealthResponse(status="ok", model_loaded=True, **get_metadata())
+        return HealthResponse(status="ok", model_loaded=True, app_version=get_app_version(), **get_metadata())
     except FileNotFoundError as exc:
         # sin modelo o sin metadata el servicio no esta listo: 503, no 200
         raise HTTPException(status_code=503, detail=str(exc)) from exc

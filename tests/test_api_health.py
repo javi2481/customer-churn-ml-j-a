@@ -65,3 +65,10 @@ def test_health_sin_modelo_da_503(tmp_path, monkeypatch):
     monkeypatch.setattr(predict, "_metadata", None)
 
     assert TestClient(app).get("/health").status_code == 503
+
+
+# Esta funcion sirve para comprobar que /health dice que version de la aplicacion (imagen) esta corriendo
+def test_health_trae_app_version(client, monkeypatch):
+    monkeypatch.setenv("APP_VERSION", "1.0.2")
+
+    assert client.get("/health").json()["app_version"] == "1.0.2"

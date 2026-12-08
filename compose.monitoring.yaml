@@ -16,6 +16,7 @@ services:
   prometheus:
     # version fija, no latest
     image: prom/prometheus:v3.16.0
+    restart: unless-stopped
     ports:
       - "9090:9090"
     volumes:
@@ -26,11 +27,14 @@ services:
 
   grafana:
     image: grafana/grafana:13.2.7
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      # solo para uso local: se puede mirar el dashboard sin loguearse (solo lectura)
-      # para editar, entrar con admin / admin
+      # se puede mirar el dashboard sin loguearse (solo lectura)
+      # para editar, entrar con admin y GRAFANA_ADMIN_PASSWORD del .env.
+      # Sin .env queda "admin" (solo para la maquina local; en el server SIEMPRE poner una propia)
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/churn-api.json

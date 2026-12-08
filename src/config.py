@@ -80,6 +80,16 @@ def get_model_path():
     return MODEL_PATH_DEFAULT
 
 
+# Esta funcion sirve para saber que version de la aplicacion (imagen) esta corriendo
+def get_app_version():
+    """No recibe nada. Devuelve APP_VERSION, que el release pone en la imagen (ej. "1.0.2").
+
+    En un build local o en los tests no esta definida: devuelve "dev".
+    La version del modelo es otra cosa: sale de model_metadata.json.
+    """
+    return os.getenv("APP_VERSION", "dev")
+
+
 # Esta funcion sirve para saber donde esta model_metadata.json (al lado del joblib)
 def get_metadata_path():
     """No recibe nada. Devuelve el Path de model_metadata.json, en la misma carpeta que el joblib."""

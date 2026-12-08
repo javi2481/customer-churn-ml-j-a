@@ -9,7 +9,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 - [x] Imagen `v1.0.0` publicada en GHCR.
 - [x] El host Linux con la API levantada (`docker compose ps` en `healthy`): AWS Lightsail, http://100.57.144.255:8000.
 - [ ] Imagen `v1.0.1` publicada en GHCR (trae la pagina de inicio). El host corre `1.0.1`: **antes de grabar volverlo a `1.0.0`** (`echo "IMAGE_TAG=1.0.0" > .env`, `docker compose pull`, `docker compose up -d`) para mostrar la actualizacion en vivo en el bloque 8.
-- [ ] Stack de monitoreo arriba en local: `docker compose -f compose.yaml -f compose.monitoring.yaml up -d`.
+- [ ] Stack de monitoreo arriba en el host (API + Prometheus + Grafana): `docker compose ps` muestra los tres. Grafana en http://100.57.144.255:3000 y Prometheus en http://100.57.144.255:9090.
 - [ ] `reports/drift_report.html` generado (`.venv-monitoring\Scripts\python -m monitoring.drift_report`).
 - [ ] Pestañas abiertas: repo en GitHub, Actions, paquete en GHCR, DagsHub (MLflow y datos), Swagger, Grafana.
 - [ ] **Sin secretos en pantalla:** no abrir `.dvc/config.local`, no mostrar `echo $MLFLOW_TRACKING_PASSWORD`, no mostrar la pagina de tokens ni de secrets de GitHub.
@@ -108,7 +108,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 ### 9. Monitoring y drift (12:00-13:30)
 
-- **Mostrar:** Grafana (requests, latencia p95, distribucion de la probabilidad), una alerta en Prometheus y `reports/drift_report.html`.
+- **Mostrar:** Grafana del host (requests, latencia p95, distribucion de la probabilidad), una alerta en Prometheus del host y `reports/drift_report.html`.
 - **Decir:**
   - Drift en 11 de 19 columnas: clientes mas nuevos, mes a mes, con fibra y que pagan mas.
   - El modelo pasa de predecir 44 % de churn a 74 %.

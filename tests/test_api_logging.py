@@ -22,3 +22,13 @@ def test_predict_queda_en_el_log(client, sample_customer, caplog):
     assert f"request_id={request_id} prediction=" in caplog.text
     assert "duration_ms=" in caplog.text
     assert f"model_version={response.json()['model_version']}" in caplog.text
+
+
+# Esta funcion sirve para comprobar que el log de una prediccion dice que version de la app la genero
+def test_predict_log_trae_app_version(client, sample_customer, caplog, monkeypatch):
+    monkeypatch.setenv("APP_VERSION", "1.0.2")
+    caplog.set_level(logging.INFO, logger="churn_api")
+
+    client.post("/predict", json=sample_customer)
+
+    assert "app_version=1.0.2" in caplog.text
