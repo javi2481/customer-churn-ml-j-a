@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
   Pagina de inicio de la API (GET /). La sirve app/main.py.
-  Explica el proyecto en una pagina, con los diagramas de flujo del README (Mermaid)
-  y links a los endpoints que estan levantados. No es parte del contrato de la API:
-  no aparece en Swagger. Un solo archivo: HTML + CSS, y JavaScript solo para
-  dibujar los diagramas (Mermaid desde su CDN) y leer /health.
+  Explica el proyecto en una pagina: el estado del servicio (lee /health), links a la API
+  y al monitoreo, y los diagramas de flujo del README (Mermaid). No es parte del contrato
+  de la API: no aparece en Swagger. Un solo archivo: HTML + CSS, y JavaScript solo para
+  leer /health, armar los links a Grafana/Prometheus y dibujar los diagramas.
 -->
 <html lang="es">
 <head>
@@ -15,14 +15,16 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📉</text></svg>">
   <style>
     :root {
-      --fondo: #f8fafc;
-      --tarjeta: #ffffff;
-      --texto: #0f172a;
-      --suave: #475569;
-      --borde: #e2e8f0;
-      --azul: #2563eb;
-      --verde: #16a34a;
-      --rojo: #dc2626;
+      --fondo: #0b1120;
+      --tarjeta: #111a2e;
+      --tarjeta-hover: #16223b;
+      --borde: #1e2b45;
+      --texto: #e2e8f0;
+      --suave: #94a3b8;
+      --acento: #22d3ee;
+      --azul: #60a5fa;
+      --verde: #4ade80;
+      --rojo: #f87171;
     }
     * { box-sizing: border-box; }
     body {
@@ -34,25 +36,15 @@
     }
     main { max-width: 1100px; margin: 0 auto; padding: 0 20px 48px; }
     header {
-      background: linear-gradient(135deg, #1e3a8a, #2563eb);
-      color: #fff;
-      padding: 40px 20px 36px;
+      background: linear-gradient(135deg, #0f1b3d, #1d4ed8);
+      border-bottom: 3px solid var(--acento);
+      padding: 40px 20px 34px;
     }
     header .contenido { max-width: 1100px; margin: 0 auto; }
-    header h1 { margin: 0 0 6px; font-size: 2rem; }
-    header p { margin: 0; opacity: .9; }
-    .estado {
-      display: inline-block;
-      margin-top: 16px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, .15);
-      font-size: .9rem;
-    }
-    .estado::before { content: "● "; color: #cbd5e1; }
-    .estado.ok::before { color: #4ade80; }
-    .estado.caido::before { color: #f87171; }
-    h2 { margin: 40px 0 6px; font-size: 1.35rem; }
+    .rotulo { color: var(--acento); font-size: .85rem; font-weight: 600; letter-spacing: .04em; }
+    header h1 { margin: 6px 0 6px; font-size: 2.1rem; }
+    header p { margin: 0; color: #cbd5e1; }
+    h2 { margin: 44px 0 6px; font-size: 1.35rem; }
     .bajada { margin: 0 0 18px; color: var(--suave); }
     .grilla { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
     .caja {
@@ -63,31 +55,36 @@
     }
     .caja h3 { margin: 0 0 6px; font-size: 1.05rem; }
     .caja p { margin: 0; color: var(--suave); font-size: .95rem; }
-    .dato { font-size: 1.6rem; font-weight: 700; color: var(--azul); }
+    .dato { font-size: 1.6rem; font-weight: 700; color: var(--acento); }
     a.card {
       display: block;
       text-decoration: none;
       color: inherit;
-      transition: transform .15s, box-shadow .15s, border-color .15s;
+      transition: transform .15s, border-color .15s, background .15s;
     }
-    a.card:hover {
-      transform: translateY(-3px);
-      border-color: var(--azul);
-      box-shadow: 0 8px 20px rgba(37, 99, 235, .12);
-    }
+    a.card:hover { transform: translateY(-3px); border-color: var(--acento); background: var(--tarjeta-hover); }
     .ruta {
       display: inline-block;
       margin-bottom: 8px;
       padding: 2px 8px;
       border-radius: 6px;
-      background: #eff6ff;
-      color: var(--azul);
+      background: rgba(34, 211, 238, .12);
+      color: var(--acento);
       font-family: ui-monospace, Consolas, monospace;
       font-size: .85rem;
     }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; color: #bae6fd; }
+    /* panel de estado: lo que devuelve /health, en una tabla legible */
+    .estado-titulo { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+    .punto { width: 12px; height: 12px; border-radius: 50%; background: var(--suave); }
+    .punto.ok { background: var(--verde); box-shadow: 0 0 10px var(--verde); }
+    .punto.caido { background: var(--rojo); box-shadow: 0 0 10px var(--rojo); }
+    .linaje { display: grid; gap: 10px 24px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 0; }
+    .linaje div { border-left: 2px solid var(--borde); padding-left: 10px; }
+    .linaje dt { color: var(--suave); font-size: .8rem; }
+    .linaje dd { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: .9rem; word-break: break-all; }
     .diagrama { overflow-x: auto; text-align: center; }
     pre.mermaid { margin: 0; background: none; }
-    code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
     footer {
       border-top: 1px solid var(--borde);
       margin-top: 48px;
@@ -95,22 +92,30 @@
       color: var(--suave);
       font-size: .9rem;
     }
-    footer a { color: var(--azul); }
+    footer a, .caja a.enlace { color: var(--azul); }
   </style>
 </head>
 <body>
 
 <header>
   <div class="contenido">
+    <div class="rotulo">PROYECTO INTEGRADOR · LABORATORIO DE MINERÍA DE DATOS · ISTEA 2026</div>
     <h1>Customer Churn API</h1>
-    <p>Predicción de abandono de clientes de una telco · Proyecto integrador · Laboratorio de Minería de Datos · ISTEA 2026</p>
-    <span id="estado" class="estado">Consultando /health…</span>
+    <p>Predicción de abandono de clientes de una telco, desde los datos hasta un servicio en producción con monitoreo.</p>
   </div>
 </header>
 
 <main>
 
-  <!-- 1. El problema y el modelo, en pocas lineas -->
+  <!-- 1. Estado en vivo: lo que devuelve /health -->
+  <h2>Estado del servicio</h2>
+  <p class="bajada">Leído en vivo de <code>/health</code>: qué versión de la aplicación está corriendo y de dónde sale el modelo.</p>
+  <div class="caja">
+    <div class="estado-titulo"><span id="punto" class="punto"></span><strong id="estado">Consultando /health…</strong></div>
+    <dl class="linaje" id="linaje"></dl>
+  </div>
+
+  <!-- 2. El problema y el modelo, en pocas lineas -->
   <h2>Qué resuelve</h2>
   <p class="bajada">Una telco pierde clientes y quiere llamar antes a los que están por irse.</p>
   <div class="grilla">
@@ -132,33 +137,59 @@
     </div>
   </div>
 
-  <!-- 2. Las cards hacia los endpoints levantados -->
-  <h2>Probalo</h2>
-  <p class="bajada">El servicio está desplegado en un host Linux con Docker Compose. Estos son sus endpoints.</p>
+  <!-- 3. Probar la API -->
+  <h2>Probar la API</h2>
+  <p class="bajada">Desplegada en un host Linux con Docker Compose, con la imagen publicada en GHCR.</p>
   <div class="grilla">
+    <a class="caja card" href="/docs#/default/predict_predict_post">
+      <span class="ruta">POST /predict</span>
+      <h3>Probar una predicción</h3>
+      <p>Abre Swagger en <code>/predict</code>: tocá <em>Try it out</em>, mandá un cliente y mirá predicción, probabilidad, riesgo, versión del modelo y <code>request_id</code>.</p>
+    </a>
     <a class="caja card" href="/docs">
       <span class="ruta">/docs</span>
-      <h3>Swagger: probar una predicción</h3>
-      <p>Abrí <code>POST /predict</code>, tocá <em>Try it out</em> y mandá un cliente. Devuelve predicción, probabilidad, riesgo, versión del modelo y <code>request_id</code>.</p>
+      <h3>Swagger completo</h3>
+      <p>El contrato de la API generado por FastAPI a partir de los schemas de Pydantic.</p>
     </a>
     <a class="caja card" href="/health">
       <span class="ruta">/health</span>
-      <h3>Estado y linaje</h3>
-      <p>Si el servicio está listo y de dónde sale el modelo: versión, alias, run de MLflow, commit, md5 del dataset y umbral.</p>
+      <h3>Health en crudo</h3>
+      <p>El JSON que usan Docker, el CI y Prometheus para saber si el servicio está listo. Arriba está el mismo dato, formateado.</p>
     </a>
     <a class="caja card" href="/metrics">
       <span class="ruta">/metrics</span>
-      <h3>Métricas</h3>
-      <p>Lo que lee Prometheus: predicciones por clase, latencia, requests por status y la distribución de la probabilidad.</p>
+      <h3>Métricas en crudo</h3>
+      <p>El formato que lee Prometheus. La versión para humanos es el dashboard de Grafana.</p>
+    </a>
+  </div>
+
+  <!-- 4. Monitoreo: Grafana y Prometheus estan en el mismo host, en otros puertos (el JS arma el link) -->
+  <h2>Monitoreo</h2>
+  <p class="bajada">¿El servicio funciona? Lo responden Prometheus y Grafana. ¿El mundo se sigue pareciendo al del entrenamiento? Lo responde el reporte de drift.</p>
+  <div class="grilla">
+    <a class="caja card" data-puerto="3000" data-ruta="/" href="#">
+      <span class="ruta">Grafana · :3000</span>
+      <h3>Dashboard</h3>
+      <p>Requests, latencia p95, errores por status, predicciones por clase y distribución de la probabilidad. Sin login, solo lectura.</p>
+    </a>
+    <a class="caja card" data-puerto="9090" data-ruta="/alerts" href="#">
+      <span class="ruta">Prometheus · :9090</span>
+      <h3>Alertas</h3>
+      <p>Las 4 reglas: <code>ApiDown</code>, <code>HighPredictionLatency</code>, <code>HighErrorRate</code> y <code>ManyInvalidRequests</code>.</p>
+    </a>
+    <a class="caja card" href="https://github.com/javi2481/customer-churn-ml-j-a/blob/main/monitoring/ANALISIS_DRIFT.md">
+      <span class="ruta">Evidently</span>
+      <h3>Data Drift</h3>
+      <p>11 de 19 columnas con drift contra el entrenamiento: qué cambió, qué impacto tiene y qué haríamos. El reporte HTML está adjunto al release.</p>
     </a>
     <a class="caja card" href="https://github.com/javi2481/customer-churn-ml-j-a">
       <span class="ruta">GitHub</span>
       <h3>Código, CI y releases</h3>
-      <p>El repo con README y RUNBOOK, los workflows de GitHub Actions y la imagen publicada en GHCR con versión explícita.</p>
+      <p>README, RUNBOOK, los workflows de GitHub Actions y la imagen en GHCR con versión explícita.</p>
     </a>
   </div>
 
-  <!-- 3. Los diagramas: de los datos al monitoreo, una prediccion y del push a produccion -->
+  <!-- 5. Los diagramas: de los datos al monitoreo, una prediccion y del push a produccion -->
   <h2>Cómo funciona</h2>
   <p class="bajada">Así viajan los datos de punta a punta: del CSV al modelo, del modelo a la API y de la API al monitoreo.</p>
   <div class="caja diagrama">
@@ -204,12 +235,12 @@ flowchart TB
     A2 --> I
     D -.->|va adentro de la imagen| J
 
-    classDef datos fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef train fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef modelo fill:#fef9c3,stroke:#ca8a04,color:#713f12
-    classDef uso fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef mon fill:#f3e8ff,stroke:#9333ea,color:#581c87
-    classDef ci fill:#cffafe,stroke:#0891b2,color:#164e63
+    classDef datos fill:#1e3a8a,stroke:#60a5fa,color:#dbeafe
+    classDef train fill:#14532d,stroke:#4ade80,color:#dcfce7
+    classDef modelo fill:#713f12,stroke:#facc15,color:#fef9c3
+    classDef uso fill:#7c2d12,stroke:#fb923c,color:#ffedd5
+    classDef mon fill:#581c87,stroke:#c084fc,color:#f3e8ff
+    classDef ci fill:#164e63,stroke:#22d3ee,color:#cffafe
 
     class A,A2 datos
     class B,C train
@@ -238,7 +269,7 @@ sequenceDiagram
         A->>M: predict_proba con las 19 features
         M-->>A: probabilidad de churn
         A->>A: CHURN si la probabilidad >= umbral (0,226)
-        A->>L: linea con request_id, resultado y version del modelo
+        A->>L: linea con request_id, resultado, version del modelo y de la app
         A-->>C: 200 prediction, probability, risk_level, model_version, request_id
     end
 </pre>
@@ -251,14 +282,14 @@ sequenceDiagram
 flowchart TB
     A["git push / PR"] --> B["GitHub Actions<br/>dvc pull + pytest"]
     B -->|si los tests pasan| C["docker build<br/>+ prueba de /health y /predict"]
-    T["tag vX.Y.Z"] --> R["release.yml<br/>tests + build"]
+    T["tag vX.Y.Z"] --> R["release.yml<br/>tests + build con APP_VERSION"]
     R --> G[("GHCR<br/>X.Y.Z, X.Y y latest")]
-    G -->|docker compose pull| H["host Linux<br/>(AWS Lightsail)"]
+    G -->|docker compose pull| H["host Linux (AWS Lightsail)<br/>API + Prometheus + Grafana"]
     H -->|docker compose up -d| S(["API en :8000"])
 
-    classDef ci fill:#cffafe,stroke:#0891b2,color:#164e63
-    classDef reg fill:#fef9c3,stroke:#ca8a04,color:#713f12
-    classDef prod fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef ci fill:#164e63,stroke:#22d3ee,color:#cffafe
+    classDef reg fill:#713f12,stroke:#facc15,color:#fef9c3
+    classDef prod fill:#14532d,stroke:#4ade80,color:#dcfce7
     class A,B,C,T,R ci
     class G reg
     class H,S prod
@@ -276,26 +307,49 @@ flowchart TB
 </main>
 
 <script type="module">
-  // dibuja los diagramas de los <pre class="mermaid"> (version 11 de Mermaid)
+  // dibuja los diagramas de los <pre class="mermaid"> (version 11 de Mermaid), en tema oscuro.
+  // useMaxWidth false: los diagramas grandes no se achican (el primero lo pide aparte con %%{init}%%)
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  // useMaxWidth false: los diagramas grandes no se achican (se scrollean de costado)
   mermaid.initialize({
     startOnLoad: true,
-    theme: "base",
+    theme: "dark",
     themeVariables: {
       fontSize: "15px",
-      clusterBkg: "#f8fafc",
-      clusterBorder: "#cbd5e1",
-      primaryColor: "#eef2ff",
-      primaryBorderColor: "#6366f1",
-      lineColor: "#64748b",
+      background: "#111a2e",
+      clusterBkg: "#0b1120",
+      clusterBorder: "#1e2b45",
+      lineColor: "#94a3b8",
+      // fondo de las etiquetas de las flechas: el mismo de la tarjeta, no gris
+      edgeLabelBackground: "#111a2e",
     },
     flowchart: { useMaxWidth: false },
   });
 </script>
 
 <script>
-  // muestra arriba si el servicio responde y que version del modelo tiene cargada
+  // Grafana y Prometheus corren en el mismo host que la API, en otros puertos:
+  // el link se arma con el host desde el que se abrio esta pagina (sirve en el server y en local)
+  document.querySelectorAll("[data-puerto]").forEach((enlace) => {
+    enlace.href = location.protocol + "//" + location.hostname + ":" + enlace.dataset.puerto + enlace.dataset.ruta;
+  });
+
+  // panel de estado: lee /health y muestra cada dato en una fila con su explicacion
+  const CAMPOS = [
+    ["app_version", "Versión de la aplicación (imagen)"],
+    ["model_version", "Versión del modelo (Model Registry)"],
+    ["alias", "Alias en el Registry"],
+    ["threshold", "Umbral de decisión"],
+    ["run_id", "Run de MLflow que lo entrenó"],
+    ["git_commit", "Commit del código del entrenamiento"],
+    ["dataset_md5", "md5 del dataset (DVC)"],
+    ["trained_at", "Fecha de entrenamiento"],
+  ];
+
+  function mostrarEstado(ok, texto) {
+    document.getElementById("punto").className = "punto " + (ok ? "ok" : "caido");
+    document.getElementById("estado").textContent = texto;
+  }
+
   fetch("/health")
     .then((respuesta) => {
       // un 503 (sin modelo) tambien trae JSON: se trata como servicio caido
@@ -303,15 +357,21 @@ flowchart TB
       return respuesta.json();
     })
     .then((datos) => {
-      const estado = document.getElementById("estado");
-      estado.textContent = "Servicio OK · modelo v" + datos.model_version + " (" + datos.alias + ")";
-      estado.classList.add("ok");
+      mostrarEstado(true, "Servicio OK · modelo cargado");
+      const linaje = document.getElementById("linaje");
+      CAMPOS.forEach(([clave, nombre]) => {
+        if (datos[clave] === undefined || datos[clave] === null) return;
+        const valor = clave === "threshold" ? Number(datos[clave]).toFixed(3) : datos[clave];
+        const fila = document.createElement("div");
+        const dt = document.createElement("dt");
+        const dd = document.createElement("dd");
+        dt.textContent = nombre;
+        dd.textContent = valor;
+        fila.append(dt, dd);
+        linaje.append(fila);
+      });
     })
-    .catch(() => {
-      const estado = document.getElementById("estado");
-      estado.textContent = "El servicio no responde /health";
-      estado.classList.add("caido");
-    });
+    .catch(() => mostrarEstado(false, "El servicio no responde /health"));
 </script>
 
 </body>

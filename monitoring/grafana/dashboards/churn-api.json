@@ -40,7 +40,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Predicciones (total)",
+      "title": "Predicciones desde que arranco la API",
       "description": "Predicciones hechas desde que arranco la API.",
       "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },

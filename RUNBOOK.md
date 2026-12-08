@@ -15,12 +15,13 @@ echo <TOKEN> | docker login ghcr.io -u <usuario-de-github> --password-stdin
 
 La imagen ya trae el modelo adentro: para operar no hace falta Python, DVC ni entrenar.
 
-Version publicada: `1.0.1` (release [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1), modelo `churn-classifier` v1).
+Version publicada: `1.0.2` (release [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2), modelo `churn-classifier` v1).
 
-`compose.yaml` usa esa version fija, no `latest`. Para correr otra se crea un archivo `.env` al lado del compose (no va a Git):
+`compose.yaml` usa esa version fija, no `latest`. Para correr otra se pone `IMAGE_TAG` en el archivo `.env` al lado del compose (no va a Git).
+**Cuidado:** en el host el `.env` tambien tiene `COMPOSE_FILE` y la contrasena de Grafana. Se cambia solo la linea de la version con `sed`; nunca con `echo ... > .env`, que reescribe el archivo y borra el resto:
 
 ```bash
-echo "IMAGE_TAG=1.0.1" > .env
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.2/' .env
 docker compose config | grep image   # muestra que imagen va a usar
 ```
 
@@ -32,7 +33,7 @@ docker compose config | grep image   # muestra que imagen va a usar
 | Estado | `docker compose ps` | En `STATUS` aparece `(healthy)` a los ~10 segundos |
 | Logs | `docker compose logs api` | Una linea `startup ok model_version=... app_version=...` y despues una por request |
 | Detener | `docker compose down` | Se apaga el contenedor y queda apagado (no vuelve solo) |
-| Actualizar | poner la version nueva en `.env` (`IMAGE_TAG=X.Y.Z`) y `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
+| Actualizar | cambiar la version en `.env` (`sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=X.Y.Z/' .env`) y `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
 
 ## Revisar que anda
 
@@ -88,10 +89,10 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 ## Volver a una version anterior
 
 Cada release publica la imagen con su version (`1.0.0`, `1.0`) ademas de `latest`.
-Se pone en `.env` la version que funcionaba y se repite el `up`:
+Se pone en `.env` la version que funcionaba (solo esa linea) y se repite el `up`:
 
 ```bash
-echo "IMAGE_TAG=1.0.0" > .env
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.1/' .env
 docker compose pull && docker compose up -d
 ```
 
