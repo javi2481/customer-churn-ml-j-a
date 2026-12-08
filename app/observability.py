@@ -72,7 +72,7 @@ MODEL_INFO = Gauge(
 
 # rutas que contamos con su nombre; el resto va como "otro"
 # para que un path inventado no cree una serie nueva en Prometheus
-ENDPOINTS_CONOCIDOS = ("/health", "/predict", "/docs", "/openapi.json")
+ENDPOINTS_CONOCIDOS = ("/", "/health", "/predict", "/docs", "/openapi.json")
 
 # solo para experimentos del video: segundos extra que tarda cada /predict
 # (por ejemplo SIMULATED_DELAY=0.6 hace saltar la alerta de latencia). Por defecto 0

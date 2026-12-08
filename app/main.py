@@ -2,14 +2,17 @@
 
     uvicorn app.main:app --reload --port 8000
 
+GET /        — pagina de inicio (app/static/index.html), fuera de Swagger
 GET /health  — si el servicio esta arriba y el linaje del modelo cargado (version, run, commit, umbral)
 POST /predict — valida el JSON y corre el pipeline
 Swagger queda en /docs
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 
 from app.observability import guardar_request, log_prediction, log_startup, setup_observability
 from app.schemas import CustomerFeatures, HealthResponse, PredictResponse
@@ -31,6 +34,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Customer Churn API", version="1.0", lifespan=lifespan)
 # logs con request_id y metricas en /metrics (ver app/observability.py)
 setup_observability(app)
+
+
+# pagina de inicio: un HTML que explica el proyecto y lleva a los endpoints
+LANDING = Path(__file__).parent / "static" / "index.html"
+
+
+# Esta funcion sirve para mostrar la pagina de inicio cuando alguien entra a la raiz
+@app.get("/", include_in_schema=False)
+def landing():
+    """Devuelve app/static/index.html. Queda fuera de Swagger: no es parte del contrato de la API."""
+    return FileResponse(LANDING, media_type="text/html")
 
 
 # Esta funcion sirve para avisar si el servicio esta arriba y de que corrida sale el modelo

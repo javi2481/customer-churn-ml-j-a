@@ -118,6 +118,7 @@ customer-churn-ml-j-a/
 │   ├── evaluation/      #   metricas y eleccion del umbral de decision
 │   └── inference/       #   cargar el modelo y predecir (un cliente o un lote)
 ├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
+│   └── static/          #   index.html: la pagina de inicio (GET /) con diagramas y links
 ├── models/              # modelo entrenado (versionado con DVC)
 ├── monitoring/          # vigilar el sistema: Prometheus, Grafana y drift con Evidently
 ├── scripts/             # herramientas que se corren a mano (scoring por lote, generar trafico)
@@ -252,6 +253,7 @@ API con FastAPI (Swagger en `/docs`):
 uvicorn app.main:app --reload --port 8000
 ```
 
+- `GET /` — pagina de inicio (`app/static/index.html`): que hace el proyecto, los diagramas de flujo y cards hacia `/docs`, `/health`, `/metrics` y el repo. Es un HTML con CSS; usa JavaScript solo para dibujar los diagramas (Mermaid) y mostrar el estado de `/health`. No aparece en Swagger porque no es parte del contrato de la API
 - `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version` y `request_id` (el mismo del header `X-Request-ID`: con el se encuentra la prediccion en los logs)
@@ -299,6 +301,7 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
 | `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
+| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health` y `/metrics`, los 3 diagramas Mermaid y fuera de Swagger |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
