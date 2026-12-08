@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<!--
+  Pagina de inicio de la API (GET /). La sirve app/main.py.
+  Explica el proyecto en una pagina, con los diagramas de flujo del README (Mermaid)
+  y links a los endpoints que estan levantados. No es parte del contrato de la API:
+  no aparece en Swagger. Un solo archivo: HTML + CSS, y JavaScript solo para
+  dibujar los diagramas (Mermaid desde su CDN) y leer /health.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Churn API · ISTEA</title>
+  <!-- icono inline: asi el navegador no pide /favicon.ico (daria 404) -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📉</text></svg>">
+  <style>
+    :root {
+      --fondo: #f8fafc;
+      --tarjeta: #ffffff;
+      --texto: #0f172a;
+      --suave: #475569;
+      --borde: #e2e8f0;
+      --azul: #2563eb;
+      --verde: #16a34a;
+      --rojo: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--fondo);
+      color: var(--texto);
+      line-height: 1.55;
+    }
+    main { max-width: 1100px; margin: 0 auto; padding: 0 20px 48px; }
+    header {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: #fff;
+      padding: 40px 20px 36px;
+    }
+    header .contenido { max-width: 1100px; margin: 0 auto; }
+    header h1 { margin: 0 0 6px; font-size: 2rem; }
+    header p { margin: 0; opacity: .9; }
+    .estado {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .15);
+      font-size: .9rem;
+    }
+    .estado::before { content: "● "; color: #cbd5e1; }
+    .estado.ok::before { color: #4ade80; }
+    .estado.caido::before { color: #f87171; }
+    h2 { margin: 40px 0 6px; font-size: 1.35rem; }
+    .bajada { margin: 0 0 18px; color: var(--suave); }
+    .grilla { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+    .caja {
+      background: var(--tarjeta);
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .caja h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .caja p { margin: 0; color: var(--suave); font-size: .95rem; }
+    .dato { font-size: 1.6rem; font-weight: 700; color: var(--azul); }
+    a.card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      transition: transform .15s, box-shadow .15s, border-color .15s;
+    }
+    a.card:hover {
+      transform: translateY(-3px);
+      border-color: var(--azul);
+      box-shadow: 0 8px 20px rgba(37, 99, 235, .12);
+    }
+    .ruta {
+      display: inline-block;
+      margin-bottom: 8px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: var(--azul);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: .85rem;
+    }
+    .diagrama { overflow-x: auto; text-align: center; }
+    pre.mermaid { margin: 0; background: none; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+    footer {
+      border-top: 1px solid var(--borde);
+      margin-top: 48px;
+      padding-top: 20px;
+      color: var(--suave);
+      font-size: .9rem;
+    }
+    footer a { color: var(--azul); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="contenido">
+    <h1>Customer Churn API</h1>
+    <p>Predicción de abandono de clientes de una telco · Proyecto integrador · Laboratorio de Minería de Datos · ISTEA 2026</p>
+    <span id="estado" class="estado">Consultando /health…</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- 1. El problema y el modelo, en pocas lineas -->
+  <h2>Qué resuelve</h2>
+  <p class="bajada">Una telco pierde clientes y quiere llamar antes a los que están por irse.</p>
+  <div class="grilla">
+    <div class="caja">
+      <h3>El problema</h3>
+      <p>Clasificación binaria: para cada cliente, ¿se va (<code>CHURN</code>) o se queda (<code>NO_CHURN</code>)? Con su probabilidad y un nivel de riesgo.</p>
+    </div>
+    <div class="caja">
+      <h3>Qué priorizamos</h3>
+      <p>El <strong>recall</strong>: que no se escape un cliente que se va. Por eso el umbral no es 0,5 sino <strong>0,226</strong>, elegido con validación cruzada.</p>
+    </div>
+    <div class="caja">
+      <div class="dato">0,769</div>
+      <p>Recall en test (mínimo exigido: 0,75). Regresión logística, versión 1 en el Model Registry.</p>
+    </div>
+    <div class="caja">
+      <div class="dato">0,469</div>
+      <p>Precisión en test: de cada 100 marcados como <code>CHURN</code>, unos 47 se van de verdad.</p>
+    </div>
+  </div>
+
+  <!-- 2. Las cards hacia los endpoints levantados -->
+  <h2>Probalo</h2>
+  <p class="bajada">El servicio está desplegado en un host Linux con Docker Compose. Estos son sus endpoints.</p>
+  <div class="grilla">
+    <a class="caja card" href="/docs">
+      <span class="ruta">/docs</span>
+      <h3>Swagger: probar una predicción</h3>
+      <p>Abrí <code>POST /predict</code>, tocá <em>Try it out</em> y mandá un cliente. Devuelve predicción, probabilidad, riesgo, versión del modelo y <code>request_id</code>.</p>
+    </a>
+    <a class="caja card" href="/health">
+      <span class="ruta">/health</span>
+      <h3>Estado y linaje</h3>
+      <p>Si el servicio está listo y de dónde sale el modelo: versión, alias, run de MLflow, commit, md5 del dataset y umbral.</p>
+    </a>
+    <a class="caja card" href="/metrics">
+      <span class="ruta">/metrics</span>
+      <h3>Métricas</h3>
+      <p>Lo que lee Prometheus: predicciones por clase, latencia, requests por status y la distribución de la probabilidad.</p>
+    </a>
+    <a class="caja card" href="https://github.com/javi2481/customer-churn-ml-j-a">
+      <span class="ruta">GitHub</span>
+      <h3>Código, CI y releases</h3>
+      <p>El repo con README y RUNBOOK, los workflows de GitHub Actions y la imagen publicada en GHCR con versión explícita.</p>
+    </a>
+  </div>
+
+  <!-- 3. Los diagramas: de los datos al monitoreo, una prediccion y del push a produccion -->
+  <h2>Cómo funciona</h2>
+  <p class="bajada">Así viajan los datos de punta a punta: del CSV al modelo, del modelo a la API y de la API al monitoreo.</p>
+  <div class="caja diagrama">
+<pre class="mermaid">
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+    subgraph DATOS["1. Datos (DVC + DagsHub)"]
+        A[("data/raw/<br/>historico con Churn")]
+        A2[("data/production/ y<br/>data/scoring/<br/>clientes nuevos")]
+    end
+
+    subgraph TRAIN["2. Entrenamiento"]
+        B["src/training/train.py<br/>split, preprocessing,<br/>6 runs, umbral por CV,<br/>quality gate"]
+        C[("MLflow en DagsHub<br/>runs + Registry<br/>churn-classifier")]
+    end
+
+    subgraph MODELO["3. Modelo (DVC)"]
+        D[/"models/<br/>churn_pipeline.joblib<br/>+ model_metadata.json"/]
+    end
+
+    subgraph USO["4. Uso del modelo"]
+        E["app/ (FastAPI)<br/>/health y /predict"]
+        F["scripts/score_batch.py<br/>lote a CSV"]
+    end
+
+    subgraph MONITOREO["5. Monitoreo"]
+        G["logs con request_id<br/>+ logs/requests.jsonl"]
+        H["/metrics -> Prometheus<br/>-> Grafana + alertas"]
+        I["monitoring/drift_report.py<br/>Evidently"]
+    end
+
+    J(["GitHub Actions<br/>tests + imagen<br/>-> GHCR"])
+
+    A --> B
+    B -->|registra| C
+    B -->|si pasa el gate| D
+    D --> E
+    D --> F
+    A2 --> F
+    E --> G
+    E --> H
+    A --> I
+    A2 --> I
+    D -.->|va adentro de la imagen| J
+
+    classDef datos fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef train fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef modelo fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef uso fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef mon fill:#f3e8ff,stroke:#9333ea,color:#581c87
+    classDef ci fill:#cffafe,stroke:#0891b2,color:#164e63
+
+    class A,A2 datos
+    class B,C train
+    class D modelo
+    class E,F uso
+    class G,H,I mon
+    class J ci
+</pre>
+  </div>
+
+  <h2>Una predicción, paso a paso</h2>
+  <p class="bajada">Qué pasa adentro de la API cuando llega un <code>POST /predict</code>.</p>
+  <div class="caja diagrama">
+<pre class="mermaid">
+sequenceDiagram
+    participant C as Cliente
+    participant A as API (FastAPI)
+    participant M as Pipeline (joblib)
+    participant L as Logs y metricas
+
+    C->>A: POST /predict con el JSON del cliente
+    A->>A: le asigna un request_id
+    alt JSON invalido (falta un campo, valor que no existe)
+        A-->>C: 422 con el detalle (Pydantic)
+    else JSON valido
+        A->>M: predict_proba con las 19 features
+        M-->>A: probabilidad de churn
+        A->>A: CHURN si la probabilidad >= umbral (0,226)
+        A->>L: linea con request_id, resultado y version del modelo
+        A-->>C: 200 prediction, probability, risk_level, model_version, request_id
+    end
+</pre>
+  </div>
+
+  <h2>Del push a producción</h2>
+  <p class="bajada">Cada cambio pasa por los tests antes de convertirse en una imagen, y el host solo baja versiones publicadas.</p>
+  <div class="caja diagrama">
+<pre class="mermaid">
+flowchart TB
+    A["git push / PR"] --> B["GitHub Actions<br/>dvc pull + pytest"]
+    B -->|si los tests pasan| C["docker build<br/>+ prueba de /health y /predict"]
+    T["tag vX.Y.Z"] --> R["release.yml<br/>tests + build"]
+    R --> G[("GHCR<br/>X.Y.Z, X.Y y latest")]
+    G -->|docker compose pull| H["host Linux<br/>(AWS Lightsail)"]
+    H -->|docker compose up -d| S(["API en :8000"])
+
+    classDef ci fill:#cffafe,stroke:#0891b2,color:#164e63
+    classDef reg fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef prod fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class A,B,C,T,R ci
+    class G reg
+    class H,S prod
+</pre>
+  </div>
+
+  <footer>
+    Equipo: Rodolfo Berrone y Andrea Romeo · ISTEA, Laboratorio de Minería de Datos, 2.º cuatrimestre 2026.<br>
+    <a href="https://github.com/javi2481/customer-churn-ml-j-a">Repositorio</a> ·
+    <a href="https://github.com/javi2481/customer-churn-ml-j-a/releases">Releases</a> ·
+    <a href="https://github.com/javi2481/customer-churn-ml-j-a/pkgs/container/customer-churn-ml-j-a">Imagen en GHCR</a> ·
+    <a href="https://dagshub.com/javi2481/customer-churn-ml-j-a">DagsHub (datos, MLflow y Registry; pide iniciar sesión)</a>
+  </footer>
+
+</main>
+
+<script type="module">
+  // dibuja los diagramas de los <pre class="mermaid"> (version 11 de Mermaid)
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  // useMaxWidth false: los diagramas grandes no se achican (se scrollean de costado)
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: "base",
+    themeVariables: {
+      fontSize: "15px",
+      clusterBkg: "#f8fafc",
+      clusterBorder: "#cbd5e1",
+      primaryColor: "#eef2ff",
+      primaryBorderColor: "#6366f1",
+      lineColor: "#64748b",
+    },
+    flowchart: { useMaxWidth: false },
+  });
+</script>
+
+<script>
+  // muestra arriba si el servicio responde y que version del modelo tiene cargada
+  fetch("/health")
+    .then((respuesta) => {
+      // un 503 (sin modelo) tambien trae JSON: se trata como servicio caido
+      if (!respuesta.ok) throw new Error("status " + respuesta.status);
+      return respuesta.json();
+    })
+    .then((datos) => {
+      const estado = document.getElementById("estado");
+      estado.textContent = "Servicio OK · modelo v" + datos.model_version + " (" + datos.alias + ")";
+      estado.classList.add("ok");
+    })
+    .catch(() => {
+      const estado = document.getElementById("estado");
+      estado.textContent = "El servicio no responde /health";
+      estado.classList.add("caido");
+    });
+</script>
+
+</body>
+</html>

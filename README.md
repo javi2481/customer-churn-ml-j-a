@@ -9,6 +9,7 @@ Prediccion de abandono de clientes (churn).
 | **Año / cuatrimestre** | 2026 — 2.º cuatrimestre |
 | **Equipo** | Rodolfo Berrone y Andrea Romeo |
 | **Entrega** | Entrega final · las anteriores estan en los tags `entrega-1`, `entrega-2` y `entrega-2-correccion` |
+| **En vivo** | http://100.57.144.255:8000 (pagina de inicio con links a `/docs`, `/health` y `/metrics`; ver [Deploy en Linux](#deploy-en-linux-aws-lightsail)) |
 
 Clasificacion binaria: estimar si un cliente de telecomunicaciones se va (`Churn`).
 
@@ -16,7 +17,7 @@ Clasificacion binaria: estimar si un cliente de telecomunicaciones se va (`Churn
 
 1. **Problema:** una telco pierde clientes y quiere llamar antes a los que estan por irse. El modelo marca a cada cliente como `CHURN` o `NO_CHURN`, con su probabilidad y un nivel de riesgo.
 2. **Que priorizamos:** el recall (no dejar pasar a los que se van), por eso el umbral no es 0.5 sino 0,226, elegido con validacion cruzada.
-3. **Probarlo:** `docker compose up` y `POST /predict` con un JSON de `examples/` (ver [Docker](#docker)).
+3. **Probarlo:** en vivo en http://100.57.144.255:8000/docs, o en local con `docker compose up` y `POST /predict` con un JSON de `examples/` (ver [Docker](#docker)).
 4. **Reproducirlo:** `pip install -r requirements.txt`, `dvc pull`, `pytest` y `python -m src.training.train` (ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)).
 5. **Operarlo:** logs, metricas, Grafana y drift en [Observabilidad](#observabilidad-entrega-final); muchos clientes de una vez con `python -m scripts.score_batch`.
 
@@ -118,6 +119,7 @@ customer-churn-ml-j-a/
 │   ├── evaluation/      #   metricas y eleccion del umbral de decision
 │   └── inference/       #   cargar el modelo y predecir (un cliente o un lote)
 ├── app/                 # la API (FastAPI): endpoints, contratos y observabilidad
+│   └── static/          #   index.html: la pagina de inicio (GET /) con diagramas y links
 ├── models/              # modelo entrenado (versionado con DVC)
 ├── monitoring/          # vigilar el sistema: Prometheus, Grafana y drift con Evidently
 ├── scripts/             # herramientas que se corren a mano (scoring por lote, generar trafico)
@@ -149,6 +151,8 @@ Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen 
 ## Dataset
 
 `data/raw/customer_churn_historical.csv`: 7.043 clientes, 19 features y el target `Churn` (`Yes`/`No`). Esta versionado con DVC en [DagsHub](https://dagshub.com/javi2481/customer-churn-ml-j-a), no en Git.
+
+El repo de DagsHub es publico, pero DagsHub pide iniciar sesion para ver cualquier pagina (sirve entrar con la cuenta de GitHub). Ahi estan los datos, los runs de MLflow y el Model Registry.
 
 Preparacion: `TotalCharges` pasa a numero (vacio queda como faltante), split 80/20 estratificado con `random_state=42` y, adentro del Pipeline, mediana + escalado para las numericas y moda + one-hot para las categoricas. Como el preprocessing va en el Pipeline, el train y la API hacen exactamente lo mismo.
 
@@ -252,6 +256,7 @@ API con FastAPI (Swagger en `/docs`):
 uvicorn app.main:app --reload --port 8000
 ```
 
+- `GET /` — pagina de inicio (`app/static/index.html`): que hace el proyecto, los diagramas de flujo y cards hacia `/docs`, `/health`, `/metrics` y el repo. Es un HTML con CSS; usa JavaScript solo para dibujar los diagramas (Mermaid) y mostrar el estado de `/health`. No aparece en Swagger porque no es parte del contrato de la API
 - `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version` y `request_id` (el mismo del header `X-Request-ID`: con el se encuentra la prediccion en los logs)
@@ -299,6 +304,7 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
 | `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
+| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health` y `/metrics`, los 3 diagramas Mermaid y fuera de Swagger |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
@@ -385,6 +391,47 @@ docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
 Release publicado: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), sobre el commit `5a3514f`, con el modelo `churn-classifier` v1.
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
+
+## Deploy en Linux (AWS Lightsail)
+
+El servicio corre en un host Linux distinto del de desarrollo, con Docker Engine y Docker Compose, y baja la imagen publicada en GHCR:
+
+```text
+git push -> GitHub Actions -> pytest -> docker build -> GHCR -> docker compose pull -> Linux -> docker compose up -d
+```
+
+| | |
+|---|---|
+| **URL** | http://100.57.144.255:8000 (IP fija) |
+| **Host** | AWS Lightsail `churn-api`, `us-east-1a`: Ubuntu 24.04, x86_64, 2 vCPU, 1 GB de RAM + 2 GB de swap |
+| **Software** | Docker Engine 29.10.1 y Docker Compose v5.8.1 (repositorio oficial de Docker) |
+| **Firewall** | `8000` abierto; `22` (SSH) solo desde la IP de quien opera |
+| **Que corre** | solo la API (`compose.yaml`). Prometheus y Grafana se muestran en local: en un host publico quedarian expuestos sin login |
+
+Lo que se verifico en el host (08/12/2026):
+
+- `/health` y `/predict` desde otra red: `200`, con el `request_id` en el JSON y en el header `X-Request-ID`.
+- Ese `request_id` aparece en `docker compose logs api` con la prediccion, la version del modelo y `duration_ms`.
+- Despues de reiniciar el host, la API volvio a levantarse sola y quedo `(healthy)` (por `restart: unless-stopped`).
+
+### Preparar el host (una vez)
+
+1. Crear la instancia (Ubuntu 24.04, x86_64) con una IP fija y abrir los puertos `8000` (a todos) y `22` (solo la IP propia).
+2. Instalar Docker Engine y el plugin de Compose con el [repositorio oficial de Docker para Ubuntu](https://docs.docker.com/engine/install/ubuntu/) y sumar el usuario al grupo `docker`.
+3. Con 1 GB de RAM, agregar swap (2 GB en `/swapfile`, persistente en `/etc/fstab`).
+
+### Deploy y actualizacion
+
+```bash
+git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
+echo "IMAGE_TAG=1.0.0" > .env           # la version a correr
+docker compose pull && docker compose up -d
+docker compose ps                         # (healthy)
+```
+
+Para actualizar se cambia la version en `.env` y se repite `pull` + `up -d`. El resto de la operacion (logs, detener, volver atras) esta en el [RUNBOOK](RUNBOOK.md).
+
+**Costo:** Lightsail cobra por hora aunque la instancia este apagada; al terminar la evaluacion se borran la instancia y la IP fija.
 
 ## Observabilidad (entrega final)
 
@@ -530,7 +577,8 @@ Hecho:
 - CI con GitHub Actions; release `v1.0.0` publicado y su imagen en GHCR (`1.0.0`, `1.0` y `latest`).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
+- Deploy en un host Linux (AWS Lightsail) con Docker Compose, verificado con el runbook; pagina de inicio en `/` con los diagramas y los links a los endpoints.
+
 Falta:
 
-- Deploy en Linux (y repetir el runbook ahi).
 - Video de la presentacion final.
