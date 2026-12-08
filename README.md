@@ -269,7 +269,7 @@ Ejemplo de `GET /health`: `app_version` es la version de la imagen que esta corr
 {
   "status": "ok",
   "model_loaded": true,
-  "app_version": "1.0.2",
+  "app_version": "1.0.3",
   "model_version": "1",
   "alias": "champion",
   "run_id": "1446d8bff7954fb1b13421d142df3f38",
@@ -305,7 +305,7 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con la version de la app (`APP_VERSION`) y el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
 | `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
-| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health`, `/metrics`, a probar `/predict` en Swagger y a Grafana y Prometheus, los 3 diagramas Mermaid y fuera de Swagger |
+| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health`, `/metrics`, a probar `/predict` en Swagger y a Grafana y Prometheus, que cada card abra en una pestana nueva, los 3 diagramas Mermaid y fuera de Swagger |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
@@ -334,7 +334,7 @@ La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo ad
 docker compose up
 ```
 
-`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.2}`, o sea la `1.0.2` (release [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
+`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.3}`, o sea la `1.0.3` (release [v1.0.3](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.3)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
 
 Para armarla con el codigo y el modelo locales:
 
@@ -389,7 +389,7 @@ git push origin v1.0.0
 docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
 ```
 
-Releases publicados: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0) (commit `5a3514f`) , [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1) (suma la pagina de inicio, la version fija en el compose y `restart`) y [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2) (version de la app en `/health`, Prometheus y Grafana en el host, pagina de inicio con el estado y el monitoreo), los tres con el modelo `churn-classifier` v1.
+Releases publicados: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0) (commit `5a3514f`) , [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1) (suma la pagina de inicio, la version fija en el compose y `restart`) y [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2) (version de la app en `/health`, Prometheus y Grafana en el host, pagina de inicio con el estado y el monitoreo) y [v1.0.3](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.3) (las cards de la pagina de inicio abren en una pestana nueva), los cuatro con el modelo `churn-classifier` v1.
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
@@ -427,7 +427,7 @@ Lo que se verifico en el host (08/12/2026):
 git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
 # .env (no va a Git): la version, los dos compose y la contrasena de admin de Grafana
 cat > .env <<EOF
-IMAGE_TAG=1.0.2
+IMAGE_TAG=1.0.3
 COMPOSE_FILE=compose.yaml:compose.monitoring.yaml
 GRAFANA_ADMIN_PASSWORD=<una-contrasena-propia>
 EOF
@@ -467,7 +467,7 @@ Lo armamos aparte para no tocar lo de la entrega 2: todo lo de la API esta en `a
 Un `/predict` deja dos lineas con el mismo `request_id`:
 
 ```text
-INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=1 app_version=1.0.2
+INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=1 app_version=1.0.3
 INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12.3
 ```
 
@@ -611,7 +611,7 @@ Hecho:
 - Tests con pytest para cada capa (datos, features, entrenamiento, umbral, inferencia, API, scripts y monitoreo).
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
-- CI con GitHub Actions; releases `v1.0.0`, `v1.0.1` y `v1.0.2` publicados y sus imagenes en GHCR (`1.0.2`, `1.0` y `latest` apuntan a la ultima).
+- CI con GitHub Actions; releases `v1.0.0` a `v1.0.3` publicados y sus imagenes en GHCR (`1.0.3`, `1.0` y `latest` apuntan a la ultima).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 - Deploy en un host Linux (AWS Lightsail) con Docker Compose, verificado con el runbook; pagina de inicio en `/` con los diagramas y los links a los endpoints.

@@ -15,13 +15,13 @@ echo <TOKEN> | docker login ghcr.io -u <usuario-de-github> --password-stdin
 
 La imagen ya trae el modelo adentro: para operar no hace falta Python, DVC ni entrenar.
 
-Version publicada: `1.0.2` (release [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2), modelo `churn-classifier` v1).
+Version publicada: `1.0.3` (release [v1.0.3](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.3), modelo `churn-classifier` v1).
 
 `compose.yaml` usa esa version fija, no `latest`. Para correr otra se pone `IMAGE_TAG` en el archivo `.env` al lado del compose (no va a Git).
 **Cuidado:** en el host el `.env` tambien tiene `COMPOSE_FILE` y la contrasena de Grafana. Se cambia solo la linea de la version con `sed`; nunca con `echo ... > .env`, que reescribe el archivo y borra el resto:
 
 ```bash
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.2/' .env
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.3/' .env
 docker compose config | grep image   # muestra que imagen va a usar
 ```
 
