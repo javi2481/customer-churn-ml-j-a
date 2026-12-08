@@ -31,7 +31,7 @@ docker compose config | grep image   # muestra que imagen va a usar
 | Levantar | `docker compose up -d` | Baja la imagen de GHCR (si no esta) y arranca la API en el puerto 8000 |
 | Estado | `docker compose ps` | En `STATUS` aparece `(healthy)` a los ~10 segundos |
 | Logs | `docker compose logs api` | Una linea `startup ok model_version=...` y despues una por request |
-| Detener | `docker compose down` | Se apaga el contenedor |
+| Detener | `docker compose down` | Se apaga el contenedor y queda apagado (no vuelve solo) |
 | Actualizar | poner la version nueva en `.env` (`IMAGE_TAG=X.Y.Z`) y `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
 
 ## Revisar que anda
@@ -76,7 +76,8 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 | Sintoma | Causa probable | Que hacer |
 |---|---|---|
 | `/health` da `503` o la API no arranca | falta el modelo o `model_metadata.json` en la imagen | ver `docker compose logs api`; volver a una imagen que funcionaba (abajo) |
-| `STATUS` queda `(unhealthy)` | la API no contesta `/health` 3 veces seguidas | `docker compose logs api` y `docker compose restart api` |
+| `STATUS` queda `(unhealthy)` | la API no contesta `/health` 3 veces seguidas | `docker compose logs api` y `docker compose restart api` (Docker no la reinicia solo por estar unhealthy) |
+| Se reinicio el host | mantenimiento o corte | nada: con `restart: unless-stopped` la API vuelve sola; confirmar con `docker compose ps` |
 | En los logs aparece `no se pudo escribir REQUEST_LOG_PATH` | la carpeta del JSONL no tiene permiso de escritura o el disco esta lleno | `/predict` sigue respondiendo, pero ese request no queda en el JSONL; revisar permisos y espacio de `logs/` |
 | `/predict` da `422` | el JSON esta mal (falta un campo, valor que no existe, monto negativo) | el detalle viene en la respuesta; es un error del que llama, no del servicio |
 | `port is already allocated` | otro proceso usa el 8000 | apagar ese proceso o cambiar `"8000:8000"` por `"8080:8000"` en `compose.yaml` |

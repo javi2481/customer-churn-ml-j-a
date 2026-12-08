@@ -307,7 +307,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada, que pandas lo lea y que si no se puede escribir `/predict` responda igual |
 | `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
-| `test_compose.py` | que `compose.yaml` use una version fija de la imagen (`IMAGE_TAG` con valor por defecto) y no `latest` |
+| `test_compose.py` | que `compose.yaml` use una version fija de la imagen (`IMAGE_TAG` con valor por defecto) y no `latest`, y que la API tenga `restart: unless-stopped` |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 | `test_evaluation_metrics.py` | `metricas_con_umbral`: precision y recall con un umbral distinto de 0.5 |
@@ -353,7 +353,7 @@ Ver si el contenedor esta sano:
 docker compose ps
 ```
 
-En `STATUS` tiene que aparecer `(healthy)`. Docker le pregunta a `/health` cada 30 segundos; si falla 3 veces seguidas, lo marca `(unhealthy)`.
+En `STATUS` tiene que aparecer `(healthy)`. Docker le pregunta a `/health` cada 30 segundos; si falla 3 veces seguidas, lo marca `(unhealthy)`. Con `restart: unless-stopped`, si se cae el proceso o se reinicia el host la API vuelve a levantarse sola (por estar `unhealthy` no se reinicia: eso se hace a mano, ver el [RUNBOOK](RUNBOOK.md)).
 
 Ver logs y apagar:
 
