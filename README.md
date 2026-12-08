@@ -326,7 +326,7 @@ La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo ad
 docker compose up
 ```
 
-`compose.yaml` apunta a `ghcr.io/javi2481/customer-churn-ml-j-a:latest`. Si la imagen todavia no esta publicada, Docker la arma desde el `Dockerfile`.
+`compose.yaml` apunta a `ghcr.io/javi2481/customer-churn-ml-j-a:latest`, que hoy es la misma imagen que `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
 
 Para armarla con el codigo y el modelo locales:
 
@@ -380,6 +380,8 @@ git push origin v1.0.0
 ```bash
 docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
 ```
+
+Release publicado: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), sobre el commit `5a3514f`, con el modelo `churn-classifier` v1.
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
@@ -524,11 +526,10 @@ Hecho:
 - Tests con pytest para cada capa (datos, features, entrenamiento, umbral, inferencia, API, scripts y monitoreo).
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
-- CI con GitHub Actions; workflow de release a GHCR listo.
+- CI con GitHub Actions; release `v1.0.0` publicado y su imagen en GHCR (`1.0.0`, `1.0` y `latest`).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 Falta:
 
-- Publicar el release `v1.0.0` en GHCR.
 - Deploy en Linux (y repetir el runbook ahi).
 - Video de la presentacion final.

@@ -6,7 +6,8 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 ## Antes de grabar
 
-- [ ] Imagen `v1.0.0` publicada en GHCR y el host Linux con la API levantada (`docker compose ps` en `healthy`).
+- [x] Imagen `v1.0.0` publicada en GHCR.
+- [ ] El host Linux con la API levantada (`docker compose ps` en `healthy`).
 - [ ] Stack de monitoreo arriba en local: `docker compose -f compose.yaml -f compose.monitoring.yaml up -d`.
 - [ ] `reports/drift_report.html` generado (`.venv-monitoring\Scripts\python -m monitoring.drift_report`).
 - [ ] Pestañas abiertas: repo en GitHub, Actions, paquete en GHCR, DagsHub (MLflow y datos), Swagger, Grafana.
