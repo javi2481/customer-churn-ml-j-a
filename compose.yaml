@@ -7,7 +7,7 @@ services:
     # Version fija, no latest: asi se sabe que imagen corre en cada host.
     # Para usar otra version: IMAGE_TAG=1.0.1 en un archivo .env al lado de este compose.
     # Si todavia no existe en GHCR, Docker la arma desde el Dockerfile
-    image: ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.1}
+    image: ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.2}
     build: .
     # si se cae el proceso o se reinicia el host, Docker la vuelve a levantar sola.
     # Despues de un "docker compose down" o "stop" queda apagada (eso es a proposito)

@@ -256,7 +256,7 @@ API con FastAPI (Swagger en `/docs`):
 uvicorn app.main:app --reload --port 8000
 ```
 
-- `GET /` — pagina de inicio (`app/static/index.html`): que hace el proyecto, los diagramas de flujo y cards hacia `/docs`, `/health`, `/metrics` y el repo. Es un HTML con CSS; usa JavaScript solo para dibujar los diagramas (Mermaid) y mostrar el estado de `/health`. No aparece en Swagger porque no es parte del contrato de la API
+- `GET /` — pagina de inicio (`app/static/index.html`, modo oscuro): el estado en vivo de `/health` formateado (version de la app, del modelo y su linaje), que resuelve el proyecto, cards para probar la API (`/predict` directo en Swagger, `/docs`, `/health`, `/metrics`) y para el monitoreo (Grafana `:3000`, alertas de Prometheus `:9090`, drift y el repo) y los diagramas de flujo. Es un HTML con CSS; usa JavaScript solo para leer `/health`, armar los links a Grafana y Prometheus con el host actual y dibujar los diagramas (Mermaid). No aparece en Swagger porque no es parte del contrato de la API
 - `GET /health` — si el servicio responde y de donde sale el modelo cargado (todo se lee de `models/model_metadata.json`)
 - `POST /predict` — body = `examples/predict_request_valid.json`
 - Respuesta: `prediction`, `probability`, `risk_level` (`LOW`/`MEDIUM`/`HIGH`), `model_version` y `request_id` (el mismo del header `X-Request-ID`: con el se encuentra la prediccion en los logs)
@@ -305,7 +305,7 @@ Que prueban (el prefijo dice la capa):
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
 | `test_api_health.py` | `/health` con la version de la app (`APP_VERSION`) y el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
 | `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
-| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health` y `/metrics`, los 3 diagramas Mermaid y fuera de Swagger |
+| `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health`, `/metrics`, a probar `/predict` en Swagger y a Grafana y Prometheus, los 3 diagramas Mermaid y fuera de Swagger |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
 | `test_api_logging.py` | que cada request tenga su `request_id` y que el log traiga resultado, duracion y version |
 | `test_api_metrics.py` | que `/metrics` responda y que las metricas suban con cada request |
@@ -334,7 +334,7 @@ La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo ad
 docker compose up
 ```
 
-`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.1}`, o sea la `1.0.1` (release [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
+`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.2}`, o sea la `1.0.2` (release [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
 
 Para armarla con el codigo y el modelo locales:
 
@@ -389,7 +389,7 @@ git push origin v1.0.0
 docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
 ```
 
-Releases publicados: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0) (commit `5a3514f`) y [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1) (suma la pagina de inicio, la version fija en el compose y `restart`), los dos con el modelo `churn-classifier` v1.
+Releases publicados: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0) (commit `5a3514f`) , [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1) (suma la pagina de inicio, la version fija en el compose y `restart`) y [v1.0.2](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.2) (version de la app en `/health`, Prometheus y Grafana en el host, pagina de inicio con el estado y el monitoreo), los tres con el modelo `churn-classifier` v1.
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
@@ -427,7 +427,7 @@ Lo que se verifico en el host (08/12/2026):
 git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
 # .env (no va a Git): la version, los dos compose y la contrasena de admin de Grafana
 cat > .env <<EOF
-IMAGE_TAG=1.0.1
+IMAGE_TAG=1.0.2
 COMPOSE_FILE=compose.yaml:compose.monitoring.yaml
 GRAFANA_ADMIN_PASSWORD=<una-contrasena-propia>
 EOF
@@ -437,7 +437,7 @@ docker compose ps                         # api (healthy), prometheus y grafana 
 
 Con `COMPOSE_FILE` en el `.env`, `docker compose` (sin `-f`) maneja los tres servicios juntos: los comandos del RUNBOOK son los mismos que en local. En Linux los archivos se separan con `:` (en Windows, con `;`).
 
-Para actualizar se cambia la version en `.env` y se repite `pull` + `up -d`. El resto de la operacion (logs, detener, volver atras) esta en el [RUNBOOK](RUNBOOK.md).
+Para actualizar se cambia solo la linea de la version (`sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=X.Y.Z/' .env`; con `echo ... > .env` se borrarian `COMPOSE_FILE` y la contrasena) y se repite `pull` + `up -d`. El resto de la operacion (logs, detener, volver atras) esta en el [RUNBOOK](RUNBOOK.md).
 
 **Costo:** Lightsail cobra por hora aunque la instancia este apagada; al terminar la evaluacion se borran la instancia y la IP fija.
 
@@ -512,7 +512,21 @@ Lo que pide la consigna: servicio caido, errores HTTP y aumento de latencia. Cad
 | **Errores HTTP** | alerta `HighErrorRate` (5xx) y `ManyInvalidRequests` (muchos `422`); panel "Errores por status" | cada request deja `status=...` en el log: `docker compose logs api \| grep "status=5"` |
 | **Aumento de latencia** | alerta `HighPredictionLatency` (p95 de `/predict` > 0,5 s); paneles de latencia p50/p95 | cada request deja `duration_ms=...` en el log |
 
-Verificado con trafico conocido (08/12/2026): con 10 predicciones validas y 3 invalidas, Prometheus conto exactamente +10, +10 `200` y +3 `422`; `ManyInvalidRequests` y `ApiDown` se dispararon al provocarlas.
+Verificado con trafico conocido (08/12/2026): con 10 predicciones validas y 3 invalidas, Prometheus conto exactamente +10, +10 `200` y +3 `422`, en local y en el host. Las 4 alertas se dispararon al provocarlas: `ManyInvalidRequests` y `ApiDown` en local, `HighPredictionLatency` en el host (con `SIMULATED_DELAY=0.6`).
+
+### Plan de monitoreo
+
+Que se mira, cuando se considera un problema y que se hace (Clase 15: "una alerta sin accion definida es ruido"). Responsable de todo: el equipo (Rodolfo Berrone y Andrea Romeo).
+
+| Que se mira | Como | Umbral | Cada cuanto | Severidad | Que se hace |
+|---|---|---|---|---|---|
+| Disponibilidad | `up` de Prometheus, healthcheck de Docker | 1 minuto sin respuesta (`ApiDown`) | continuo (cada 5 s) | critica | `docker compose ps` y `logs api`; volver a la version anterior si el problema vino con un release |
+| Errores del servicio | `http_requests_total` con status 5xx | cualquier 5xx durante 1 minuto (`HighErrorRate`) | continuo | critica | buscar el `request_id` en los logs; un `503` suele ser falta de modelo |
+| Datos invalidos | `http_requests_total` con status 422 en `/predict` | mas de 0,1 por segundo durante 2 minutos (`ManyInvalidRequests`) | continuo | warning | ver en los logs que campos fallan y avisar a quien manda los datos |
+| Latencia | p95 de `ml_prediction_latency_seconds` | mas de 0,5 s durante 1 minuto (`HighPredictionLatency`) | continuo | warning | revisar CPU del contenedor y `duration_ms` en los logs |
+| Distribucion de los scores | `ml_prediction_probability` en Grafana | se corre mucho respecto de lo habitual (sin alerta: se mira) | al revisar el dashboard | info | correr el drift para ver si cambiaron los clientes |
+| Data drift | `monitoring/drift_report.py` (Evidently) | columna con distancia > 0,1; dataset con drift si mas de la mitad de las columnas | por lote nuevo (a mano) | warning | investigar la causa y esperar las etiquetas; no reentrenar solo por drift |
+| Calidad del modelo | quality gate del train | recall >= 0,75 y precision > tasa de churn | en cada reentrenamiento | bloqueante | si no pasa, el modelo no se registra y sigue el anterior |
 
 ### Generar trafico y experimentos
 
@@ -597,7 +611,7 @@ Hecho:
 - Tests con pytest para cada capa (datos, features, entrenamiento, umbral, inferencia, API, scripts y monitoreo).
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
-- CI con GitHub Actions; releases `v1.0.0` y `v1.0.1` publicados y sus imagenes en GHCR (`1.0.1`, `1.0` y `latest` apuntan a la ultima).
+- CI con GitHub Actions; releases `v1.0.0`, `v1.0.1` y `v1.0.2` publicados y sus imagenes en GHCR (`1.0.2`, `1.0` y `latest` apuntan a la ultima).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 - Deploy en un host Linux (AWS Lightsail) con Docker Compose, verificado con el runbook; pagina de inicio en `/` con los diagramas y los links a los endpoints.

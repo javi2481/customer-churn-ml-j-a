@@ -8,7 +8,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 - [x] Imagen `v1.0.0` publicada en GHCR.
 - [x] El host Linux con la API levantada (`docker compose ps` en `healthy`): AWS Lightsail, http://100.57.144.255:8000.
-- [ ] Imagen `v1.0.1` publicada en GHCR (trae la pagina de inicio). El host corre `1.0.1`: **antes de grabar volverlo a `1.0.0`** (`echo "IMAGE_TAG=1.0.0" > .env`, `docker compose pull`, `docker compose up -d`) para mostrar la actualizacion en vivo en el bloque 8.
+- [ ] Imagen `v1.0.2` publicada en GHCR. El host corre `1.0.2`: **antes de grabar volverlo a `1.0.1`** (`sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.1/' .env`, `docker compose pull`, `docker compose up -d`) para mostrar la actualizacion en vivo en el bloque 8. Nunca `echo ... > .env`: borra la contrasena de Grafana y `COMPOSE_FILE`.
 - [ ] Stack de monitoreo arriba en el host (API + Prometheus + Grafana): `docker compose ps` muestra los tres. Grafana en http://100.57.144.255:3000 y Prometheus en http://100.57.144.255:9090.
 - [ ] `reports/drift_report.html` generado (`.venv-monitoring\Scripts\python -m monitoring.drift_report`).
 - [ ] Pestañas abiertas: repo en GitHub, Actions, paquete en GHCR, DagsHub (MLflow y datos), Swagger, Grafana.
@@ -83,8 +83,8 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 - **Mostrar:**
   - Una ejecucion real de `ci.yml` en Actions, con los pasos dvc pull, pytest, build y smoke test.
-  - La ejecucion de `release.yml` del tag `v1.0.1`.
-  - El paquete en GHCR con los tags `1.0.1`, `1.0` y `latest` (y la `1.0.0` anterior).
+  - La ejecucion de `release.yml` del tag `v1.0.2`.
+  - El paquete en GHCR con los tags `1.0.2`, `1.0` y `latest` (y las versiones anteriores).
 - **Decir:**
   - Si un test falla, el pipeline corta y no hay imagen.
   - La imagen tiene version explicita, no solo `latest`, y la version del modelo va en un label.
@@ -92,9 +92,9 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 ### 8. Deployment real (10:00-12:00)
 
 - **Mostrar:** terminal en el host Linux (`ssh ubuntu@100.57.144.255`) y el navegador.
-  - `docker compose ps` con la `1.0.0` en `healthy`. En el navegador, `http://100.57.144.255:8000/` da `404`: la `1.0.0` no tiene pagina de inicio.
-  - **Actualizar en vivo:** `echo "IMAGE_TAG=1.0.1" > .env`, `git pull`, `docker compose pull`, `docker compose up -d` y `docker compose ps`.
-  - Recargar `http://100.57.144.255:8000/`: ahora aparece la pagina de inicio con los diagramas y las cards.
+  - `docker compose ps` con la `1.0.1` en `healthy`. En el navegador, `http://100.57.144.255:8000/health` todavia no dice que version de la aplicacion corre.
+  - **Actualizar en vivo:** `sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.0.2/' .env`, `docker compose pull`, `docker compose up -d` y `docker compose ps`.
+  - Recargar `/health`: ahora dice `"app_version": "1.0.2"`. Y la pagina de inicio (`/`) muestra ese mismo estado formateado, con los links a Grafana y Prometheus.
   - Desde la PC: `curl` a `/health` y a `/predict` contra la IP, y el `X-Request-ID` de la respuesta.
   - En el host: `docker compose logs api | grep <id>`.
 - **Decir:**
@@ -134,4 +134,4 @@ Respuesta corta para el cierre:
 
 1. La prediccion trae `model_version` y su `request_id` esta en el log.
 2. `/health` da el run, el commit y el md5 del dataset.
-3. Ese modelo entro por DVC a la imagen `v1.0.1` que armo el CI, y el host la bajo de GHCR.
+3. Ese modelo entro por DVC a la imagen `v1.0.2` que armo el CI (que dice su version en `/health` como `app_version`), y el host la bajo de GHCR.
