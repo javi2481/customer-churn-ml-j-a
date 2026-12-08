@@ -15,6 +15,11 @@ COPY src/ src/
 # el modelo entrenado va adentro de la imagen
 COPY models/ models/
 
+# version de la aplicacion: la pasa release.yml (--build-arg APP_VERSION=1.0.2)
+# y /health la muestra. En un build local queda "dev". Va al final para no invalidar la cache
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 EXPOSE 8000
 
 # sin --reload (eso es solo para desarrollo)

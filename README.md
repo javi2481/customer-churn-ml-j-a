@@ -263,12 +263,13 @@ uvicorn app.main:app --reload --port 8000
 
 `prediction` es `CHURN` si `probability` >= `threshold` (el umbral de la metadata, hoy 0.226). `risk_level` usa el mismo umbral: `LOW` si no llega al umbral (NO_CHURN), `MEDIUM` desde el umbral hasta 0.70 y `HIGH` desde 0.70. Asi un cliente `CHURN` nunca sale con riesgo `LOW`.
 
-Ejemplo de `GET /health`: el `run_id` es el de DagsHub, el `git_commit` el del codigo con que se entreno y el `dataset_md5` el del `.dvc` del CSV.
+Ejemplo de `GET /health`: `app_version` es la version de la imagen que esta corriendo (la pone el release; en un build local dice `dev`), el `run_id` es el de DagsHub, el `git_commit` el del codigo con que se entreno y el `dataset_md5` el del `.dvc` del CSV. Asi, de una prediccion se sabe que version de la aplicacion y que modelo la generaron.
 
 ```json
 {
   "status": "ok",
   "model_loaded": true,
+  "app_version": "1.0.2",
   "model_version": "1",
   "alias": "champion",
   "run_id": "1446d8bff7954fb1b13421d142df3f38",
@@ -302,7 +303,7 @@ Que prueban (el prefijo dice la capa):
 | `test_features_preprocessing.py` | el preprocessing (faltantes, split sin target ni id) |
 | `test_inference_model.py` | que el modelo exista y se pueda cargar |
 | `test_inference_predict.py` | una prediccion valida, tipos de la respuesta, umbrales de `risk_level`, y que `CHURN` dependa del umbral de la metadata (0.3 vs 0.5) y la version salga de ella |
-| `test_api_health.py` | `/health` con el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
+| `test_api_health.py` | `/health` con la version de la app (`APP_VERSION`) y el linaje de la metadata (version, alias, run, commit, md5, umbral) y `503` si falta el modelo o la metadata |
 | `test_api_predict.py` | `/predict` con datos validos e invalidos (422), `TotalCharges` nulo o ausente (200), montos negativos (422), el umbral de la metadata, el `request_id` en el JSON, los cortes de `risk_level` con valores fijos y que sin modelo de `503` y si el pipeline rechaza los datos de `422` (no `500`) |
 | `test_api_landing.py` | que `/` devuelva la pagina de inicio en HTML, con links a `/docs`, `/health` y `/metrics`, los 3 diagramas Mermaid y fuera de Swagger |
 | `test_api_lifespan.py` | que la API cargue el modelo y la metadata al arrancar y no arranque si falta alguno |
@@ -377,7 +378,7 @@ Dos workflows en `.github/workflows/`:
 | `ci.yml` | en cada push a `main` y en cada PR | `dvc pull` (datos y modelo), `pytest`, arma la imagen y prueba `/health` y `/predict` |
 | `release.yml` | al subir un tag `vX.Y.Z` | corre los tests, publica la imagen en GHCR y crea el release en GitHub |
 
-La imagen se publica con tres tags: la version (`1.0.0`), la version corta (`1.0`) y `latest`. Lleva el modelo que esta en DVC, con su version del Model Registry (label `model.version`).
+La imagen se publica con tres tags: la version (`1.0.0`), la version corta (`1.0`) y `latest`. Lleva el modelo que esta en DVC, con su version del Model Registry (label `model.version`), y su propia version en `APP_VERSION` (el release la pasa como `--build-arg`), que `/health` muestra como `app_version`.
 
 ```bash
 git tag v1.0.0
@@ -459,7 +460,7 @@ Lo armamos aparte para no tocar lo de la entrega 2: todo lo de la API esta en `a
 Un `/predict` deja dos lineas con el mismo `request_id`:
 
 ```text
-INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=1
+INFO request_id=1665e588-... prediction=NO_CHURN probability=0.12 model_version=1 app_version=1.0.2
 INFO request_id=1665e588-... method=POST path=/predict status=200 duration_ms=12.3
 ```
 

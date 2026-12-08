@@ -48,3 +48,19 @@ def test_schema_tiene_las_mismas_columnas_que_config():
     from app.schemas import CustomerFeatures
 
     assert list(CustomerFeatures.model_fields) == FEATURE_COLUMNS
+
+
+# Esta funcion sirve para comprobar que sin APP_VERSION la version de la app es "dev" (build local)
+def test_app_version_por_defecto(monkeypatch):
+    from src.config import get_app_version
+
+    monkeypatch.delenv("APP_VERSION", raising=False)
+    assert get_app_version() == "dev"
+
+
+# Esta funcion sirve para comprobar que la version de la app sale de APP_VERSION (la pone el release en la imagen)
+def test_app_version_por_env(monkeypatch):
+    from src.config import get_app_version
+
+    monkeypatch.setenv("APP_VERSION", "1.0.2")
+    assert get_app_version() == "1.0.2"

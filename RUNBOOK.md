@@ -30,7 +30,7 @@ docker compose config | grep image   # muestra que imagen va a usar
 |---|---|---|
 | Levantar | `docker compose up -d` | Baja la imagen de GHCR (si no esta) y arranca la API en el puerto 8000 |
 | Estado | `docker compose ps` | En `STATUS` aparece `(healthy)` a los ~10 segundos |
-| Logs | `docker compose logs api` | Una linea `startup ok model_version=...` y despues una por request |
+| Logs | `docker compose logs api` | Una linea `startup ok model_version=... app_version=...` y despues una por request |
 | Detener | `docker compose down` | Se apaga el contenedor y queda apagado (no vuelve solo) |
 | Actualizar | poner la version nueva en `.env` (`IMAGE_TAG=X.Y.Z`) y `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
 
@@ -41,7 +41,7 @@ curl http://localhost:8000/health
 curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -d @examples/predict_request_valid.json
 ```
 
-- `/health` devuelve `"status": "ok"` y de donde sale el modelo: `model_version`, `run_id`, `git_commit`, `dataset_md5` y `threshold`.
+- `/health` devuelve `"status": "ok"`, la version de la imagen que corre (`app_version`) y de donde sale el modelo: `model_version`, `run_id`, `git_commit`, `dataset_md5` y `threshold`.
 - `/predict` devuelve `prediction`, `probability`, `risk_level`, `model_version` y `request_id`. El mismo id viene en el header `X-Request-ID`.
 - Con ese `request_id` se busca el request en los logs:
 

@@ -61,10 +61,12 @@ class PredictResponse(BaseModel):
 
 # Esta clase sirve para definir la respuesta de /health (estado y linaje del modelo cargado)
 class HealthResponse(BaseModel):
-    """Todo lo que no es status/model_loaded sale de models/model_metadata.json."""
+    """status y model_loaded los arma la API, app_version sale de APP_VERSION y el resto de models/model_metadata.json."""
 
     status: str
     model_loaded: bool
+    # version de la aplicacion (la imagen publicada en GHCR); "dev" en un build local
+    app_version: str
     model_version: str | None = None
     alias: str | None = None
     run_id: str | None = None

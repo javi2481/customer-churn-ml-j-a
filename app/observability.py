@@ -20,6 +20,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
+from src.config import get_app_version
+
 # logs en formato clave=valor para poder buscarlos facil
 logging.basicConfig(
     level=logging.INFO,
@@ -139,9 +141,9 @@ def log_prediction(request: Request, resultado: dict):
     Escribe una linea en el log y suma la prediccion y su probabilidad a las metricas de Prometheus.
     """
     logger.info(
-        "request_id=%s prediction=%s probability=%s model_version=%s",
+        "request_id=%s prediction=%s probability=%s model_version=%s app_version=%s",
         request.state.request_id, resultado["prediction"],
-        resultado["probability"], resultado["model_version"],
+        resultado["probability"], resultado["model_version"], get_app_version(),
     )
     PREDICTIONS.labels(
         model_version=resultado["model_version"],
@@ -185,7 +187,7 @@ def log_startup(model_version: str):
     """Recibe la version del modelo cargado. No devuelve nada.
     Lo deja en el log y pone ml_model_info{model_version=...} en 1 para que Grafana muestre que modelo esta en uso.
     """
-    logger.info("startup ok model_version=%s", model_version)
+    logger.info("startup ok model_version=%s app_version=%s", model_version, get_app_version())
     MODEL_INFO.labels(model_version=model_version).set(1)
 
 
