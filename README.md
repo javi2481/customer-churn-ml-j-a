@@ -314,7 +314,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada, que pandas lo lea y que si no se puede escribir `/predict` responda igual |
 | `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
-| `test_compose.py` | que `compose.yaml` use una version fija de la imagen (`IMAGE_TAG` con valor por defecto) y no `latest`, y que la API tenga `restart: unless-stopped` |
+| `test_compose.py` | que `compose.yaml` use una version fija de la imagen (`IMAGE_TAG` con valor por defecto) y no `latest`, que los tres servicios tengan `restart: unless-stopped` y que la contrasena de admin de Grafana salga del `.env` |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 | `test_evaluation_metrics.py` | `metricas_con_umbral`: precision y recall con un umbral distinto de 0.5 |
@@ -403,11 +403,11 @@ git push -> GitHub Actions -> pytest -> docker build -> GHCR -> docker compose p
 
 | | |
 |---|---|
-| **URL** | http://100.57.144.255:8000 (IP fija) |
+| **URLs** | API y pagina de inicio: http://100.57.144.255:8000 · Grafana: http://100.57.144.255:3000 · Prometheus: http://100.57.144.255:9090 (IP fija) |
 | **Host** | AWS Lightsail `churn-api`, `us-east-1a`: Ubuntu 24.04, x86_64, 2 vCPU, 1 GB de RAM + 2 GB de swap |
 | **Software** | Docker Engine 29.10.1 y Docker Compose v5.8.1 (repositorio oficial de Docker) |
-| **Firewall** | `8000` abierto; `22` (SSH) solo desde la IP de quien opera |
-| **Que corre** | solo la API (`compose.yaml`). Prometheus y Grafana se muestran en local: en un host publico quedarian expuestos sin login |
+| **Firewall** | `8000`, `3000` y `9090` abiertos; `22` (SSH) solo desde la IP de quien opera |
+| **Que corre** | todo el stack: la API (`compose.yaml`) y Prometheus + Grafana (`compose.monitoring.yaml`). Grafana se ve sin login en solo lectura; para editar hace falta la contrasena de admin del `.env` del host |
 
 Lo que se verifico en el host (08/12/2026):
 
@@ -417,7 +417,7 @@ Lo que se verifico en el host (08/12/2026):
 
 ### Preparar el host (una vez)
 
-1. Crear la instancia (Ubuntu 24.04, x86_64) con una IP fija y abrir los puertos `8000` (a todos) y `22` (solo la IP propia).
+1. Crear la instancia (Ubuntu 24.04, x86_64) con una IP fija y abrir los puertos `8000`, `3000` y `9090` (a todos) y `22` (solo la IP propia).
 2. Instalar Docker Engine y el plugin de Compose con el [repositorio oficial de Docker para Ubuntu](https://docs.docker.com/engine/install/ubuntu/) y sumar el usuario al grupo `docker`.
 3. Con 1 GB de RAM, agregar swap (2 GB en `/swapfile`, persistente en `/etc/fstab`).
 
@@ -425,10 +425,17 @@ Lo que se verifico en el host (08/12/2026):
 
 ```bash
 git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
-echo "IMAGE_TAG=1.0.1" > .env           # la version a correr
+# .env (no va a Git): la version, los dos compose y la contrasena de admin de Grafana
+cat > .env <<EOF
+IMAGE_TAG=1.0.1
+COMPOSE_FILE=compose.yaml:compose.monitoring.yaml
+GRAFANA_ADMIN_PASSWORD=<una-contrasena-propia>
+EOF
 docker compose pull && docker compose up -d
-docker compose ps                         # (healthy)
+docker compose ps                         # api (healthy), prometheus y grafana Up
 ```
+
+Con `COMPOSE_FILE` en el `.env`, `docker compose` (sin `-f`) maneja los tres servicios juntos: los comandos del RUNBOOK son los mismos que en local. En Linux los archivos se separan con `:` (en Windows, con `;`).
 
 Para actualizar se cambia la version en `.env` y se repite `pull` + `up -d`. El resto de la operacion (logs, detener, volver atras) esta en el [RUNBOOK](RUNBOOK.md).
 
@@ -482,7 +489,7 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up
 ```
 
 - Prometheus: http://localhost:9090 (en *Status → Target health* el `ml-api` tiene que estar `UP`)
-- Grafana: http://localhost:3000 (abre directo el dashboard; para editar, `admin` / `admin`)
+- Grafana: http://localhost:3000 (abre directo el dashboard; para editar, usuario `admin` y la contrasena de `GRAFANA_ADMIN_PASSWORD`, que en local, sin `.env`, es `admin`)
 
 Alertas (`monitoring/prometheus/alerts.yml`):
 
@@ -494,6 +501,18 @@ Alertas (`monitoring/prometheus/alerts.yml`):
 | `ManyInvalidRequests` | llegan muchos `422` a `/predict` durante 2 minutos |
 
 Los tiempos son cortos para poder mostrarlas en el video; en un servicio real se usarian ventanas mas largas.
+
+### Como detectamos fallas
+
+Lo que pide la consigna: servicio caido, errores HTTP y aumento de latencia. Cada uno se ve con Prometheus/Grafana y tambien sin ellos, con Docker y los logs.
+
+| Que pasa | Con Prometheus y Grafana | Sin ellos (Docker y logs) |
+|---|---|---|
+| **Servicio caido** | alerta `ApiDown` (Prometheus no puede leer `/metrics` durante 1 minuto); panel "Estado de la API" en 0 | `docker compose ps` muestra `(unhealthy)` o el contenedor no esta; `curl /health` no responde o da `503` |
+| **Errores HTTP** | alerta `HighErrorRate` (5xx) y `ManyInvalidRequests` (muchos `422`); panel "Errores por status" | cada request deja `status=...` en el log: `docker compose logs api \| grep "status=5"` |
+| **Aumento de latencia** | alerta `HighPredictionLatency` (p95 de `/predict` > 0,5 s); paneles de latencia p50/p95 | cada request deja `duration_ms=...` en el log |
+
+Verificado con trafico conocido (08/12/2026): con 10 predicciones validas y 3 invalidas, Prometheus conto exactamente +10, +10 `200` y +3 `422`; `ManyInvalidRequests` y `ApiDown` se dispararon al provocarlas.
 
 ### Generar trafico y experimentos
 
@@ -563,6 +582,9 @@ En resumen: hay drift en 11 de 19 columnas (clientes mas nuevos, mes a mes, con 
 - **Reentrenar es manual** (train, `dvc push`, PR) y el alias `champion` se promueve a mano.
 - **Sin autenticacion en la API.** Es una decision consciente: es un servicio academico. Si se expusiera a internet, tendria que llevarla.
 - **Alertas con ventanas cortas** (1 a 2 minutos) para poder mostrarlas en el video; en un servicio real serian mas largas.
+- **Prometheus sin login en el host.** Su interfaz es de solo lectura, pero cualquiera que tenga la URL ve las metricas. Lo dejamos publico para la evaluacion; en un servicio real iria detras de un login o solo en la red interna.
+- **Las metricas viven en memoria.** Si se reinicia la API, los contadores (por ejemplo, predicciones totales) vuelven a 0. Prometheus lo entiende, pero el panel de totales arranca de nuevo.
+- **La imagen corre como `root`.** Pasarla a un usuario sin privilegios choca con la carpeta `logs/` que se monta desde el host (el JSONL de requests no se podria escribir); queda como mejora.
 
 ## Estado actual
 

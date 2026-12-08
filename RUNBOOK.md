@@ -63,12 +63,14 @@ Se pasa por variables de entorno en el compose; ninguna es obligatoria.
 
 ## Monitoreo
 
+En el host ya estan incluidos: con `COMPOSE_FILE` en el `.env`, las 5 tareas de arriba manejan API + Prometheus + Grafana juntos. En local hay que nombrar los dos archivos:
+
 ```bash
 docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 ```
 
-- Grafana: http://localhost:3000, que abre directo el dashboard "Churn API - Monitoreo".
-- Prometheus: http://localhost:9090. En *Alerts* se ven `ApiDown`, `HighPredictionLatency`, `HighErrorRate` y `ManyInvalidRequests`.
+- Grafana: `:3000`, que abre directo el dashboard "Churn API - Monitoreo" (sin login, solo lectura). Para editar: usuario `admin` y `GRAFANA_ADMIN_PASSWORD`.
+- Prometheus: `:9090`. En *Alerts* se ven `ApiDown`, `HighPredictionLatency`, `HighErrorRate` y `ManyInvalidRequests`.
 - El reporte de drift se corre a mano (ver README, "Data Drift con Evidently").
 
 ## Si algo falla
@@ -125,7 +127,8 @@ MlflowClient().set_registered_model_alias("churn-classifier", "champion", "2")  
 | Host | AWS Lightsail `churn-api` (Ubuntu 24.04, x86_64, 1 GB de RAM + 2 GB de swap), IP fija `100.57.144.255` |
 | Entrar | `ssh ubuntu@100.57.144.255` (clave del equipo; el puerto 22 solo acepta la IP de quien opera) |
 | Carpeta | `~/customer-churn-ml-j-a`, con la version a correr en `.env` |
-| Publico | http://100.57.144.255:8000 (pagina de inicio, `/docs`, `/health`, `/metrics`) |
+| Publico | http://100.57.144.255:8000 (pagina de inicio, `/docs`, `/health`, `/metrics`), Grafana en `:3000` y Prometheus en `:9090` |
+| `.env` | `IMAGE_TAG`, `COMPOSE_FILE=compose.yaml:compose.monitoring.yaml` (asi `docker compose` levanta API + Prometheus + Grafana) y `GRAFANA_ADMIN_PASSWORD` (propia, nunca `admin`) |
 
 Si cambia la IP de quien opera, el SSH deja de responder: hay que actualizar la regla del puerto 22 en el firewall de Lightsail.
 Como se preparo el host (Docker, swap, firewall) esta en el README, "Deploy en Linux".
