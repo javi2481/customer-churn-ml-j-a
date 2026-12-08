@@ -9,6 +9,9 @@ services:
     # Si todavia no existe en GHCR, Docker la arma desde el Dockerfile
     image: ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.0}
     build: .
+    # si se cae el proceso o se reinicia el host, Docker la vuelve a levantar sola.
+    # Despues de un "docker compose down" o "stop" queda apagada (eso es a proposito)
+    restart: unless-stopped
     ports:
       - "8000:8000"
     # Docker le pregunta a /health si la API esta sana (no solo prendida).

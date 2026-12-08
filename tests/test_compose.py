@@ -11,6 +11,12 @@ def test_compose_no_usa_latest():
     assert "customer-churn-ml-j-a:latest" not in texto
 
 
+# Esta funcion sirve para comprobar que la API vuelve sola si se reinicia el host
+def test_compose_api_se_reinicia_sola():
+    texto = COMPOSE.read_text(encoding="utf-8")
+    assert "restart: unless-stopped" in texto
+
+
 # Esta funcion sirve para comprobar que la version se puede cambiar con IMAGE_TAG y tiene un valor por defecto
 def test_compose_version_por_imagen_tag():
     texto = COMPOSE.read_text(encoding="utf-8")
