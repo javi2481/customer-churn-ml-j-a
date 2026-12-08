@@ -333,7 +333,7 @@ La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo ad
 docker compose up
 ```
 
-`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.0}`, o sea la `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
+`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.1}`, o sea la `1.0.1` (release [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
 
 Para armarla con el codigo y el modelo locales:
 
@@ -388,7 +388,7 @@ git push origin v1.0.0
 docker pull ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
 ```
 
-Release publicado: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), sobre el commit `5a3514f`, con el modelo `churn-classifier` v1.
+Releases publicados: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0) (commit `5a3514f`) y [v1.0.1](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.1) (suma la pagina de inicio, la version fija en el compose y `restart`), los dos con el modelo `churn-classifier` v1.
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
@@ -424,7 +424,7 @@ Lo que se verifico en el host (08/12/2026):
 
 ```bash
 git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
-echo "IMAGE_TAG=1.0.0" > .env           # la version a correr
+echo "IMAGE_TAG=1.0.1" > .env           # la version a correr
 docker compose pull && docker compose up -d
 docker compose ps                         # (healthy)
 ```
@@ -574,7 +574,7 @@ Hecho:
 - Tests con pytest para cada capa (datos, features, entrenamiento, umbral, inferencia, API, scripts y monitoreo).
 - Logs con `request_id`, log JSONL de requests, metricas en `/metrics`, Prometheus con alertas y dashboard de Grafana.
 - Reporte de Data Drift con Evidently y su analisis.
-- CI con GitHub Actions; release `v1.0.0` publicado y su imagen en GHCR (`1.0.0`, `1.0` y `latest`).
+- CI con GitHub Actions; releases `v1.0.0` y `v1.0.1` publicados y sus imagenes en GHCR (`1.0.1`, `1.0` y `latest` apuntan a la ultima).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
 - Deploy en un host Linux (AWS Lightsail) con Docker Compose, verificado con el runbook; pagina de inicio en `/` con los diagramas y los links a los endpoints.

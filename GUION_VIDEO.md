@@ -8,7 +8,7 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 - [x] Imagen `v1.0.0` publicada en GHCR.
 - [x] El host Linux con la API levantada (`docker compose ps` en `healthy`): AWS Lightsail, http://100.57.144.255:8000.
-- [ ] Imagen `v1.0.1` publicada en GHCR (trae la pagina de inicio). El host sigue en `1.0.0` hasta grabar: la actualizacion se muestra en vivo en el bloque 8.
+- [ ] Imagen `v1.0.1` publicada en GHCR (trae la pagina de inicio). El host corre `1.0.1`: **antes de grabar volverlo a `1.0.0`** (`echo "IMAGE_TAG=1.0.0" > .env`, `docker compose pull`, `docker compose up -d`) para mostrar la actualizacion en vivo en el bloque 8.
 - [ ] Stack de monitoreo arriba en local: `docker compose -f compose.yaml -f compose.monitoring.yaml up -d`.
 - [ ] `reports/drift_report.html` generado (`.venv-monitoring\Scripts\python -m monitoring.drift_report`).
 - [ ] Pestañas abiertas: repo en GitHub, Actions, paquete en GHCR, DagsHub (MLflow y datos), Swagger, Grafana.
@@ -83,8 +83,8 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 - **Mostrar:**
   - Una ejecucion real de `ci.yml` en Actions, con los pasos dvc pull, pytest, build y smoke test.
-  - La ejecucion de `release.yml` del tag `v1.0.0`.
-  - El paquete en GHCR con los tags `1.0.0`, `1.0` y `latest`.
+  - La ejecucion de `release.yml` del tag `v1.0.1`.
+  - El paquete en GHCR con los tags `1.0.1`, `1.0` y `latest` (y la `1.0.0` anterior).
 - **Decir:**
   - Si un test falla, el pipeline corta y no hay imagen.
   - La imagen tiene version explicita, no solo `latest`, y la version del modelo va en un label.
@@ -134,4 +134,4 @@ Respuesta corta para el cierre:
 
 1. La prediccion trae `model_version` y su `request_id` esta en el log.
 2. `/health` da el run, el commit y el md5 del dataset.
-3. Ese modelo entro por DVC a la imagen `v1.0.0` que armo el CI, y el host la bajo de GHCR.
+3. Ese modelo entro por DVC a la imagen `v1.0.1` que armo el CI, y el host la bajo de GHCR.
