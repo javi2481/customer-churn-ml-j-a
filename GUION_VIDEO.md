@@ -7,7 +7,8 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 ## Antes de grabar
 
 - [x] Imagen `v1.0.0` publicada en GHCR.
-- [ ] El host Linux con la API levantada (`docker compose ps` en `healthy`).
+- [x] El host Linux con la API levantada (`docker compose ps` en `healthy`): AWS Lightsail, http://100.57.144.255:8000.
+- [ ] Imagen `v1.0.1` publicada en GHCR (trae la pagina de inicio). El host sigue en `1.0.0` hasta grabar: la actualizacion se muestra en vivo en el bloque 8.
 - [ ] Stack de monitoreo arriba en local: `docker compose -f compose.yaml -f compose.monitoring.yaml up -d`.
 - [ ] `reports/drift_report.html` generado (`.venv-monitoring\Scripts\python -m monitoring.drift_report`).
 - [ ] Pestañas abiertas: repo en GitHub, Actions, paquete en GHCR, DagsHub (MLflow y datos), Swagger, Grafana.
@@ -90,14 +91,18 @@ Quien presenta cada bloque es una propuesta: se puede cambiar, pero los dos tien
 
 ### 8. Deployment real (10:00-12:00)
 
-- **Mostrar:** terminal en el host Linux.
-  - `docker login ghcr.io` (sin mostrar el token), `docker compose pull`, `docker compose up -d` y `docker compose ps`.
-  - `curl` a `/health` y a `/predict`, y el `X-Request-ID` de la respuesta.
-  - `docker compose logs api | grep <id>`.
+- **Mostrar:** terminal en el host Linux (`ssh ubuntu@100.57.144.255`) y el navegador.
+  - `docker compose ps` con la `1.0.0` en `healthy`. En el navegador, `http://100.57.144.255:8000/` da `404`: la `1.0.0` no tiene pagina de inicio.
+  - **Actualizar en vivo:** `echo "IMAGE_TAG=1.0.1" > .env`, `git pull`, `docker compose pull`, `docker compose up -d` y `docker compose ps`.
+  - Recargar `http://100.57.144.255:8000/`: ahora aparece la pagina de inicio con los diagramas y las cards.
+  - Desde la PC: `curl` a `/health` y a `/predict` contra la IP, y el `X-Request-ID` de la respuesta.
+  - En el host: `docker compose logs api | grep <id>`.
 - **Decir:**
-  - Es otro host, distinto del de desarrollo, y se opera con el [RUNBOOK](RUNBOOK.md).
+  - Es otro host, distinto del de desarrollo (AWS Lightsail, Ubuntu), y se opera con el [RUNBOOK](RUNBOOK.md).
+  - La imagen es publica en GHCR: el host no necesita `docker login` ni el codigo fuente, solo el compose y la version en `.env`.
+  - Para actualizar es cambiar la version y `pull` + `up -d`; para volver atras, lo mismo con la version anterior.
   - La prediccion queda en el log con su `request_id` y la version del modelo.
-  - Para actualizar es `pull` + `up -d`.
+  - Si se reinicia el host, la API vuelve sola (`restart: unless-stopped`).
 
 **Esta es la demo obligatoria:** `/predict` real contra el servicio desplegado, con la respuesta y su linea en el log.
 

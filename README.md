@@ -9,6 +9,7 @@ Prediccion de abandono de clientes (churn).
 | **Año / cuatrimestre** | 2026 — 2.º cuatrimestre |
 | **Equipo** | Rodolfo Berrone y Andrea Romeo |
 | **Entrega** | Entrega final · las anteriores estan en los tags `entrega-1`, `entrega-2` y `entrega-2-correccion` |
+| **En vivo** | http://100.57.144.255:8000 (pagina de inicio con links a `/docs`, `/health` y `/metrics`; ver [Deploy en Linux](#deploy-en-linux-aws-lightsail)) |
 
 Clasificacion binaria: estimar si un cliente de telecomunicaciones se va (`Churn`).
 
@@ -16,7 +17,7 @@ Clasificacion binaria: estimar si un cliente de telecomunicaciones se va (`Churn
 
 1. **Problema:** una telco pierde clientes y quiere llamar antes a los que estan por irse. El modelo marca a cada cliente como `CHURN` o `NO_CHURN`, con su probabilidad y un nivel de riesgo.
 2. **Que priorizamos:** el recall (no dejar pasar a los que se van), por eso el umbral no es 0.5 sino 0,226, elegido con validacion cruzada.
-3. **Probarlo:** `docker compose up` y `POST /predict` con un JSON de `examples/` (ver [Docker](#docker)).
+3. **Probarlo:** en vivo en http://100.57.144.255:8000/docs, o en local con `docker compose up` y `POST /predict` con un JSON de `examples/` (ver [Docker](#docker)).
 4. **Reproducirlo:** `pip install -r requirements.txt`, `dvc pull`, `pytest` y `python -m src.training.train` (ver [Reproducir el entrenamiento](#reproducir-el-entrenamiento)).
 5. **Operarlo:** logs, metricas, Grafana y drift en [Observabilidad](#observabilidad-entrega-final); muchos clientes de una vez con `python -m scripts.score_batch`.
 
@@ -150,6 +151,8 @@ Reglas para que el proyecto se entienda sin saltar de archivo en archivo. Valen 
 ## Dataset
 
 `data/raw/customer_churn_historical.csv`: 7.043 clientes, 19 features y el target `Churn` (`Yes`/`No`). Esta versionado con DVC en [DagsHub](https://dagshub.com/javi2481/customer-churn-ml-j-a), no en Git.
+
+El repo de DagsHub es publico, pero DagsHub pide iniciar sesion para ver cualquier pagina (sirve entrar con la cuenta de GitHub). Ahi estan los datos, los runs de MLflow y el Model Registry.
 
 Preparacion: `TotalCharges` pasa a numero (vacio queda como faltante), split 80/20 estratificado con `random_state=42` y, adentro del Pipeline, mediana + escalado para las numericas y moda + one-hot para las categoricas. Como el preprocessing va en el Pipeline, el train y la API hacen exactamente lo mismo.
 
@@ -389,6 +392,47 @@ Release publicado: [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/re
 
 Los dos workflows necesitan el secret `DAGSHUB_TOKEN` (Settings -> Secrets and variables -> Actions) para hacer `dvc pull`.
 
+## Deploy en Linux (AWS Lightsail)
+
+El servicio corre en un host Linux distinto del de desarrollo, con Docker Engine y Docker Compose, y baja la imagen publicada en GHCR:
+
+```text
+git push -> GitHub Actions -> pytest -> docker build -> GHCR -> docker compose pull -> Linux -> docker compose up -d
+```
+
+| | |
+|---|---|
+| **URL** | http://100.57.144.255:8000 (IP fija) |
+| **Host** | AWS Lightsail `churn-api`, `us-east-1a`: Ubuntu 24.04, x86_64, 2 vCPU, 1 GB de RAM + 2 GB de swap |
+| **Software** | Docker Engine 29.10.1 y Docker Compose v5.8.1 (repositorio oficial de Docker) |
+| **Firewall** | `8000` abierto; `22` (SSH) solo desde la IP de quien opera |
+| **Que corre** | solo la API (`compose.yaml`). Prometheus y Grafana se muestran en local: en un host publico quedarian expuestos sin login |
+
+Lo que se verifico en el host (08/12/2026):
+
+- `/health` y `/predict` desde otra red: `200`, con el `request_id` en el JSON y en el header `X-Request-ID`.
+- Ese `request_id` aparece en `docker compose logs api` con la prediccion, la version del modelo y `duration_ms`.
+- Despues de reiniciar el host, la API volvio a levantarse sola y quedo `(healthy)` (por `restart: unless-stopped`).
+
+### Preparar el host (una vez)
+
+1. Crear la instancia (Ubuntu 24.04, x86_64) con una IP fija y abrir los puertos `8000` (a todos) y `22` (solo la IP propia).
+2. Instalar Docker Engine y el plugin de Compose con el [repositorio oficial de Docker para Ubuntu](https://docs.docker.com/engine/install/ubuntu/) y sumar el usuario al grupo `docker`.
+3. Con 1 GB de RAM, agregar swap (2 GB en `/swapfile`, persistente en `/etc/fstab`).
+
+### Deploy y actualizacion
+
+```bash
+git clone https://github.com/javi2481/customer-churn-ml-j-a.git && cd customer-churn-ml-j-a
+echo "IMAGE_TAG=1.0.0" > .env           # la version a correr
+docker compose pull && docker compose up -d
+docker compose ps                         # (healthy)
+```
+
+Para actualizar se cambia la version en `.env` y se repite `pull` + `up -d`. El resto de la operacion (logs, detener, volver atras) esta en el [RUNBOOK](RUNBOOK.md).
+
+**Costo:** Lightsail cobra por hora aunque la instancia este apagada; al terminar la evaluacion se borran la instancia y la IP fija.
+
 ## Observabilidad (entrega final)
 
 Para saber si la API anda bien en produccion y si los clientes que llegan se siguen pareciendo a los del entrenamiento.
@@ -533,7 +577,8 @@ Hecho:
 - CI con GitHub Actions; release `v1.0.0` publicado y su imagen en GHCR (`1.0.0`, `1.0` y `latest`).
 - [RUNBOOK.md](RUNBOOK.md) para operar el servicio, [MODEL_CARD.md](MODEL_CARD.md) con el modelo en una pagina y [GUION_VIDEO.md](GUION_VIDEO.md) tentativo.
 
+- Deploy en un host Linux (AWS Lightsail) con Docker Compose, verificado con el runbook; pagina de inicio en `/` con los diagramas y los links a los endpoints.
+
 Falta:
 
-- Deploy en Linux (y repetir el runbook ahi).
 - Video de la presentacion final.

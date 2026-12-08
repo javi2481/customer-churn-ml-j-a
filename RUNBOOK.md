@@ -118,4 +118,16 @@ MlflowClient().set_registered_model_alias("churn-classifier", "champion", "2")  
 6. **Publicar:** `dvc add models`, `dvc push`, y un PR con `models.dvc` (el joblib y la metadata viajan por DVC, no por Git). El CI corre los tests con el modelo nuevo.
 7. **Release:** despues del merge, `git tag vX.Y.Z` y `git push origin vX.Y.Z`. El workflow publica la imagen en GHCR y quien opera hace "Actualizar". En el mismo PR del release conviene subir la version por defecto de `compose.yaml` (`${IMAGE_TAG:-X.Y.Z}`).
 
-Verificado con Docker Desktop (Windows). Falta repetirlo en el host Linux del deploy.
+## Donde corre
+
+| | |
+|---|---|
+| Host | AWS Lightsail `churn-api` (Ubuntu 24.04, x86_64, 1 GB de RAM + 2 GB de swap), IP fija `100.57.144.255` |
+| Entrar | `ssh ubuntu@100.57.144.255` (clave del equipo; el puerto 22 solo acepta la IP de quien opera) |
+| Carpeta | `~/customer-churn-ml-j-a`, con la version a correr en `.env` |
+| Publico | http://100.57.144.255:8000 (pagina de inicio, `/docs`, `/health`, `/metrics`) |
+
+Si cambia la IP de quien opera, el SSH deja de responder: hay que actualizar la regla del puerto 22 en el firewall de Lightsail.
+Como se preparo el host (Docker, swap, firewall) esta en el README, "Deploy en Linux".
+
+Verificado en ese host el 08/12/2026: levantar, estado `(healthy)`, `/health` y `/predict` desde otra red, el `request_id` en los logs y que la API vuelve sola despues de reiniciar el host. Antes se habia probado con Docker Desktop (Windows).
