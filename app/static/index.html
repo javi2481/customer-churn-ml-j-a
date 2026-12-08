@@ -2,6 +2,7 @@
 <!--
   Pagina de inicio de la API (GET /). La sirve app/main.py.
   Explica el proyecto en una pagina: el estado del servicio (lee /health), links a la API
+  (cada card abre en una pestana nueva: Swagger reescribe la URL y llenaria el historial)
   y al monitoreo, y los diagramas de flujo del README (Mermaid). No es parte del contrato
   de la API: no aparece en Swagger. Un solo archivo: HTML + CSS, y JavaScript solo para
   leer /health, armar los links a Grafana/Prometheus y dibujar los diagramas.
@@ -141,22 +142,22 @@
   <h2>Probar la API</h2>
   <p class="bajada">Desplegada en un host Linux con Docker Compose, con la imagen publicada en GHCR.</p>
   <div class="grilla">
-    <a class="caja card" href="/docs#/default/predict_predict_post">
+    <a class="caja card" target="_blank" rel="noopener" href="/docs#/default/predict_predict_post">
       <span class="ruta">POST /predict</span>
       <h3>Probar una predicción</h3>
       <p>Abre Swagger en <code>/predict</code>: tocá <em>Try it out</em>, mandá un cliente y mirá predicción, probabilidad, riesgo, versión del modelo y <code>request_id</code>.</p>
     </a>
-    <a class="caja card" href="/docs">
+    <a class="caja card" target="_blank" rel="noopener" href="/docs">
       <span class="ruta">/docs</span>
       <h3>Swagger completo</h3>
       <p>El contrato de la API generado por FastAPI a partir de los schemas de Pydantic.</p>
     </a>
-    <a class="caja card" href="/health">
+    <a class="caja card" target="_blank" rel="noopener" href="/health">
       <span class="ruta">/health</span>
       <h3>Health en crudo</h3>
       <p>El JSON que usan Docker, el CI y Prometheus para saber si el servicio está listo. Arriba está el mismo dato, formateado.</p>
     </a>
-    <a class="caja card" href="/metrics">
+    <a class="caja card" target="_blank" rel="noopener" href="/metrics">
       <span class="ruta">/metrics</span>
       <h3>Métricas en crudo</h3>
       <p>El formato que lee Prometheus. La versión para humanos es el dashboard de Grafana.</p>
@@ -167,22 +168,22 @@
   <h2>Monitoreo</h2>
   <p class="bajada">¿El servicio funciona? Lo responden Prometheus y Grafana. ¿El mundo se sigue pareciendo al del entrenamiento? Lo responde el reporte de drift.</p>
   <div class="grilla">
-    <a class="caja card" data-puerto="3000" data-ruta="/" href="#">
+    <a class="caja card" target="_blank" rel="noopener" data-puerto="3000" data-ruta="/" href="#">
       <span class="ruta">Grafana · :3000</span>
       <h3>Dashboard</h3>
       <p>Requests, latencia p95, errores por status, predicciones por clase y distribución de la probabilidad. Sin login, solo lectura.</p>
     </a>
-    <a class="caja card" data-puerto="9090" data-ruta="/alerts" href="#">
+    <a class="caja card" target="_blank" rel="noopener" data-puerto="9090" data-ruta="/alerts" href="#">
       <span class="ruta">Prometheus · :9090</span>
       <h3>Alertas</h3>
       <p>Las 4 reglas: <code>ApiDown</code>, <code>HighPredictionLatency</code>, <code>HighErrorRate</code> y <code>ManyInvalidRequests</code>.</p>
     </a>
-    <a class="caja card" href="https://github.com/javi2481/customer-churn-ml-j-a/blob/main/monitoring/ANALISIS_DRIFT.md">
+    <a class="caja card" target="_blank" rel="noopener" href="https://github.com/javi2481/customer-churn-ml-j-a/blob/main/monitoring/ANALISIS_DRIFT.md">
       <span class="ruta">Evidently</span>
       <h3>Data Drift</h3>
       <p>11 de 19 columnas con drift contra el entrenamiento: qué cambió, qué impacto tiene y qué haríamos. El reporte HTML está adjunto al release.</p>
     </a>
-    <a class="caja card" href="https://github.com/javi2481/customer-churn-ml-j-a">
+    <a class="caja card" target="_blank" rel="noopener" href="https://github.com/javi2481/customer-churn-ml-j-a">
       <span class="ruta">GitHub</span>
       <h3>Código, CI y releases</h3>
       <p>README, RUNBOOK, los workflows de GitHub Actions y la imagen en GHCR con versión explícita.</p>

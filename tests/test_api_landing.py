@@ -1,5 +1,7 @@
 """La pagina de inicio (GET /): explica el proyecto y lleva a los endpoints y al monitoreo."""
 
+import re
+
 
 # Esta funcion sirve para comprobar que la raiz devuelve la landing en HTML (antes daba 404)
 def test_landing_responde_html(client):
@@ -44,3 +46,14 @@ def test_landing_no_esta_en_swagger(client):
     rutas = client.get("/openapi.json").json()["paths"]
 
     assert "/" not in rutas
+
+
+# Esta funcion sirve para comprobar que cada card abre en una pestana nueva (asi el "atras" de Swagger no saca de la landing)
+def test_landing_cards_abren_en_pestana_nueva(client):
+    html = client.get("/").text
+    cards = re.findall(r'<a class="caja card"[^>]*>', html)
+
+    assert len(cards) == 8
+    for card in cards:
+        assert 'target="_blank"' in card
+        assert 'rel="noopener"' in card
