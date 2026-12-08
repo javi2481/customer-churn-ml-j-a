@@ -307,6 +307,7 @@ Que prueban (el prefijo dice la capa):
 | `test_api_request_log.py` | que con `REQUEST_LOG_PATH` cada `/predict` deje una linea JSONL sin `customerID`, que sin la variable no se cree nada, que pandas lo lea y que si no se puede escribir `/predict` responda igual |
 | `test_monitoring_prediction_drift.py` | que `prediction_drift` cuente CHURN con el umbral que recibe (y no con el 0.5 del modelo) |
 | `test_config.py` | que las columnas de `src/config.py` coincidan con el schema de la API |
+| `test_compose.py` | que `compose.yaml` use una version fija de la imagen (`IMAGE_TAG` con valor por defecto) y no `latest` |
 | `test_api_schema_consistency.py` | que el schema acepte todas las categorias del historico y todas las filas de `scoring_batch.csv` |
 | `test_evaluation_threshold.py` | `elegir_umbral`: mayor precision con recall minimo, empates y errores |
 | `test_evaluation_metrics.py` | `metricas_con_umbral`: precision y recall con un umbral distinto de 0.5 |
@@ -326,7 +327,7 @@ La forma mas simple: bajar la imagen ya publicada en GHCR, que trae el modelo ad
 docker compose up
 ```
 
-`compose.yaml` apunta a `ghcr.io/javi2481/customer-churn-ml-j-a:latest`, que hoy es la misma imagen que `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
+`compose.yaml` usa una version fija, no `latest`: `ghcr.io/javi2481/customer-churn-ml-j-a:${IMAGE_TAG:-1.0.0}`, o sea la `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0)) si no se dice otra cosa. Para correr otra version se pone `IMAGE_TAG=X.Y.Z` en un archivo `.env` al lado del compose (ver el [RUNBOOK](RUNBOOK.md)). Si no se puede bajar, Docker la arma desde el `Dockerfile`.
 
 Para armarla con el codigo y el modelo locales:
 

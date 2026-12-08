@@ -15,7 +15,14 @@ echo <TOKEN> | docker login ghcr.io -u <usuario-de-github> --password-stdin
 
 La imagen ya trae el modelo adentro: para operar no hace falta Python, DVC ni entrenar.
 
-Version publicada: `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), modelo `churn-classifier` v1). `latest` apunta a esa misma imagen.
+Version publicada: `1.0.0` (release [v1.0.0](https://github.com/javi2481/customer-churn-ml-j-a/releases/tag/v1.0.0), modelo `churn-classifier` v1).
+
+`compose.yaml` usa esa version fija, no `latest`. Para correr otra se crea un archivo `.env` al lado del compose (no va a Git):
+
+```bash
+echo "IMAGE_TAG=1.0.0" > .env
+docker compose config | grep image   # muestra que imagen va a usar
+```
 
 ## Las 5 tareas basicas
 
@@ -25,7 +32,7 @@ Version publicada: `1.0.0` (release [v1.0.0](https://github.com/javi2481/custome
 | Estado | `docker compose ps` | En `STATUS` aparece `(healthy)` a los ~10 segundos |
 | Logs | `docker compose logs api` | Una linea `startup ok model_version=...` y despues una por request |
 | Detener | `docker compose down` | Se apaga el contenedor |
-| Actualizar | `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
+| Actualizar | poner la version nueva en `.env` (`IMAGE_TAG=X.Y.Z`) y `docker compose pull && docker compose up -d` | Baja la imagen nueva y reemplaza el contenedor |
 
 ## Revisar que anda
 
@@ -78,10 +85,10 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 ## Volver a una version anterior
 
 Cada release publica la imagen con su version (`1.0.0`, `1.0`) ademas de `latest`.
-En `compose.yaml` se cambia `:latest` por la version que funcionaba y se repite el `up`:
+Se pone en `.env` la version que funcionaba y se repite el `up`:
 
 ```bash
-# image: ghcr.io/javi2481/customer-churn-ml-j-a:1.0.0
+echo "IMAGE_TAG=1.0.0" > .env
 docker compose pull && docker compose up -d
 ```
 
@@ -108,6 +115,6 @@ MlflowClient().set_registered_model_alias("churn-classifier", "champion", "2")  
    Si no es mejor, recuperar el modelo anterior con `git checkout models.dvc` y `dvc checkout models`.
 
 6. **Publicar:** `dvc add models`, `dvc push`, y un PR con `models.dvc` (el joblib y la metadata viajan por DVC, no por Git). El CI corre los tests con el modelo nuevo.
-7. **Release:** despues del merge, `git tag vX.Y.Z` y `git push origin vX.Y.Z`. El workflow publica la imagen en GHCR y quien opera hace "Actualizar".
+7. **Release:** despues del merge, `git tag vX.Y.Z` y `git push origin vX.Y.Z`. El workflow publica la imagen en GHCR y quien opera hace "Actualizar". En el mismo PR del release conviene subir la version por defecto de `compose.yaml` (`${IMAGE_TAG:-X.Y.Z}`).
 
 Verificado con Docker Desktop (Windows). Falta repetirlo en el host Linux del deploy.
